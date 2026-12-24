@@ -23,6 +23,7 @@ import rs.chimera.android.backend.BackendProvider
 import rs.chimera.android.backend.ChimeraBackend
 import rs.chimera.android.backend.ProxySelectionException
 import rs.chimera.android.backend.model.ProxyGroupSnapshot
+import rs.chimera.android.backend.model.forEachProxyDetail
 import rs.chimera.android.backend.model.ServiceState
 import rs.chimera.android.backend.model.StartVpnResult
 import rs.chimera.android.backend.model.MemoryInfo
@@ -329,17 +330,15 @@ class HomeViewModel(
     private fun applyProxyGroups(groups: List<ProxyGroupSnapshot>) {
         currentMode = groups.firstOrNull()?.mode ?: ProxyMode.RULE
         proxies = groups.toTypedArray()
-        groups.asSequence()
-            .flatMap { it.proxyDetails.asSequence() }
-            .forEach { (name, proxy) ->
-                if (!proxy.alive) {
-                    delays[name] = "timeout"
-                } else {
-                    proxy.history.lastOrNull()?.delay?.takeIf { it > 0 }?.let { delay ->
-                        delays[name] = "${delay}ms"
-                    }
+        groups.forEachProxyDetail { name, proxy ->
+            if (!proxy.alive) {
+                delays[name] = "timeout"
+            } else {
+                proxy.history.lastOrNull()?.delay?.takeIf { it > 0 }?.let { delay ->
+                    delays[name] = "${delay}ms"
                 }
             }
+        }
     }
 
     private fun formatError(

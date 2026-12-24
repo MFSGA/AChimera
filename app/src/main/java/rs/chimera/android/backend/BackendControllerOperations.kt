@@ -63,7 +63,11 @@ internal class BackendControllerOperations(
 
     suspend fun fetchProxyGroups(): List<ProxyGroupSnapshot> = withControllerContext {
         val mode = controller.getMode() ?: Mode.RULE
-        controller.getProxies().toProxyGroupSnapshots(mode, proxySubtitlePattern())
+        if (mode == Mode.DIRECT) {
+            emptyList<uniffi.chimera_ffi.Proxy>().toProxyGroupSnapshots(mode)
+        } else {
+            controller.getProxies().toProxyGroupSnapshots(mode, proxySubtitlePattern())
+        }
     }
 
     suspend fun fetchProxyGroupsForSelectionRestore(path: String): List<ProxyGroupSnapshot> = withControllerContext {

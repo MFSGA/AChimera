@@ -2,6 +2,9 @@ package rs.chimera.android.backend
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import rs.chimera.android.backend.model.forEachProxyDetail
+import rs.chimera.android.backend.model.reuseSharedDetailsFrom
 import org.junit.Test
 import java.util.regex.Pattern
 import uniffi.chimera_ffi.Connection
@@ -63,6 +66,34 @@ class ControllerSnapshotMappingTest {
         assertEquals("node-a", mapped.selected)
         assertEquals(false, mapped.proxyDetails.getValue("node-a").alive)
         assertEquals(42, mapped.proxyDetails.getValue("node-a").history.single().delay)
+    }
+
+    @Test
+    fun sharedDetailsAreVisitedOnceAndPreserveTelemetryChanges() {
+        val nodes = List(1_000) { Proxy("node-$it", "Vless", emptyList(), null, emptyList()) }
+        val first = nodes.toProxyGroupSnapshots(Mode.RULE)
+        var visits = 0
+        first.forEachProxyDetail { _, _ -> visits++ }
+        assertEquals(nodes.size, visits)
+
+        val next = nodes.toProxyGroupSnapshots(Mode.RULE).reuseSharedDetailsFrom(first)
+        assertEquals(first, next)
+        assertSame(first.first().proxyDetails, next.last().proxyDetails)
+
+        val changed = nodes.dropLast(1) + nodes.last().copy(alive = false, history = listOf(DelayHistory("1", 21)))
+        val refreshed = changed.toProxyGroupSnapshots(Mode.RULE).reuseSharedDetailsFrom(first)
+        val detail = refreshed.first().proxyDetails.getValue(nodes.last().name)
+        assertEquals(false, detail.alive)
+        assertEquals(21, detail.history.single().delay)
+    }
+
+    @Test
+    fun separateDetailMapsAreNotDiscarded() {
+        val first = listOf(Proxy("A", "Vless", emptyList(), null, emptyList())).toProxyGroupSnapshots(Mode.RULE)
+        val second = listOf(Proxy("B", "Vless", emptyList(), null, emptyList())).toProxyGroupSnapshots(Mode.RULE)
+        val names = mutableListOf<String>()
+        (first + second + first).forEachProxyDetail { name, _ -> names += name }
+        assertEquals(listOf("A", "B"), names)
     }
 
     @Test

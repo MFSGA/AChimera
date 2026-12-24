@@ -1,8 +1,11 @@
 package rs.chimera.android.service
 
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
+import java.io.SequenceInputStream
+import java.util.Collections
 import java.security.MessageDigest
 import rs.chimera.android.backend.model.RuntimeLogArchive
 
@@ -14,6 +17,11 @@ internal class RuntimeLogStore(
         require(maxBytes > 0) { "maxBytes must be positive" }
         require(backupCount >= 0) { "backupCount must not be negative" }
     }
+
+    private data class Tail(val digest: ByteArray, val sanitized: String)
+
+    @Volatile
+    private var tail: Tail? = null
 
     fun append(file: File, line: String) {
         val bytes = "${RuntimeLogSanitizer.sanitizeText(line)}\n".toByteArray()
@@ -30,17 +38,37 @@ internal class RuntimeLogStore(
         require(maxLines >= 0) { "maxLines must not be negative" }
         if (maxLines == 0) return ""
 
-        return synchronized(FILE_LOCK) {
+        val window = synchronized(FILE_LOCK) {
             validateFilePath(file)
             rotateIfNeededLocked(file, incomingBytes = 0)
-            val lines = buildList {
-                for (index in backupCount downTo 1) {
-                    addAll(readLines(backupFile(file, index)))
+            val parts = mutableListOf<List<String>>()
+            var remaining = maxLines
+            for (index in 0..backupCount) {
+                val source = if (index == 0) file else backupFile(file, index)
+                if (!source.exists()) continue
+                validateFilePath(source)
+                val lines = try {
+                    readLastLines(source, remaining)
+                } catch (error: EOFException) {
+                    // The native core truncates its log on startup independently of FILE_LOCK.
+                    if (index != 0) throw error
+                    readLastLines(source, remaining)
                 }
-                addAll(readLines(file))
+                parts.add(lines)
+                remaining -= lines.size
+                if (remaining == 0) break
             }
-            RuntimeLogSanitizer.sanitizeText(lines.takeLast(maxLines).joinToString("\n"))
+            parts.asReversed().flatten().joinToString("\n")
         }
+
+        // An external writer may replace the file even when its size and timestamps match.
+        // Only reuse an identical window. Redact across line and archive boundaries together.
+        val digest = MessageDigest.getInstance("SHA-256").digest(window.toByteArray())
+        val cached = tail
+        if (cached != null && cached.digest.contentEquals(digest)) return cached.sanitized
+        val sanitized = RuntimeLogSanitizer.sanitizeText(window)
+        tail = Tail(digest, sanitized)
+        return sanitized
     }
 
     fun listArchives(file: File): List<RuntimeLogArchive> = synchronized(FILE_LOCK) {
@@ -82,6 +110,7 @@ internal class RuntimeLogStore(
     fun clear(file: File) {
         synchronized(FILE_LOCK) {
             validateFilePath(file)
+            tail = null
             if (file.exists()) file.writeText("")
             for (index in 1..backupCount) {
                 val backup = backupFile(file, index)
@@ -102,6 +131,7 @@ internal class RuntimeLogStore(
     private fun rotateIfNeededLocked(file: File, incomingBytes: Long) {
         if (!file.exists() || file.length() + incomingBytes <= maxBytes) return
 
+        tail = null
         for (index in backupCount downTo 2) {
             moveReplacing(
                 source = backupFile(file, index - 1),
@@ -148,10 +178,31 @@ internal class RuntimeLogStore(
         }
     }
 
-    private fun readLines(file: File): List<String> {
-        if (!file.exists()) return emptyList()
-        check(file.isFile) { "Runtime log path is not a file: ${file.name}" }
-        return file.useLines { it.toList() }
+    private fun readLastLines(file: File, limit: Int): List<String> = RandomAccessFile(file, "r").use { input ->
+        val chunks = ArrayDeque<java.io.InputStream>()
+        val end = input.length()
+        var position = end
+        var remaining = limit
+        // Read backwards in bounded increments, then decode forwards so UTF-8 sequences
+        // spanning blocks and CRLF pairs stay intact. The final LF terminates the last line.
+        while (position > 0 && remaining > 0) {
+            val block = ByteArray(minOf(position, COPY_BUFFER_BYTES.toLong()).toInt())
+            position -= block.size
+            input.seek(position)
+            input.readFully(block)
+            var start = 0
+            for (index in block.lastIndex downTo 0) {
+                if (block[index] != NEWLINE || position + index == end - 1) continue
+                if (--remaining == 0) {
+                    start = index + 1
+                    break
+                }
+            }
+            chunks.addFirst(block.inputStream(start, block.size - start))
+        }
+        SequenceInputStream(Collections.enumeration(chunks)).bufferedReader().use { reader ->
+            reader.readLines().takeLast(limit)
+        }
     }
 
     private fun validateFilePath(file: File) {
@@ -170,6 +221,7 @@ internal class RuntimeLogStore(
         const val DEFAULT_BACKUP_COUNT = 2
         val shared = RuntimeLogStore()
 
+        private const val NEWLINE: Byte = 10
         private const val COPY_BUFFER_BYTES = 16 * 1024
         private val FILE_LOCK = Any()
     }

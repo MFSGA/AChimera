@@ -1,5 +1,6 @@
 package rs.chimera.android
 
+import android.system.Os
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,6 +38,15 @@ class ProxySelectionRestartInstrumentedTest {
                         assertEquals(ServiceState.RUNNING, backend.serviceState.first { it != ServiceState.STARTING })
                     }
                 }
+                suspend fun activeAssets() = withTimeout(10_000L) {
+                    backend.vpnSystemStatus.first { it.observed && it.serviceActive && it.routesSystemTraffic }
+                    val directory = checkNotNull(Global.activeCoreWorkDirectory)
+                    listOf("Country.mmdb", "geosite.dat").map { name ->
+                        val stat = Os.stat(File(directory, name).absolutePath)
+                        check(stat.st_size > 0)
+                        stat.st_ino to stat.st_mtime
+                    }
+                }
                 suspend fun selected(group: String) = backend.listProxyGroups().single { it.name == group }.selected
                 var id: String? = null
                 try {
@@ -56,6 +66,7 @@ class ProxySelectionRestartInstrumentedTest {
                     backend.importLocalProfile(uri, "Restart test")
                     id = backend.listProfiles().single().id
                     start()
+                    val installed = activeAssets()
                     assertEquals("DIRECT", selected("Manual"))
                     val global = if (selected("GLOBAL") == "Manual") "DIRECT" else "Manual"
                     backend.selectProxy("GLOBAL", global)
@@ -64,12 +75,14 @@ class ProxySelectionRestartInstrumentedTest {
                     backend.restartVpn()
                     assertEquals("REJECT", selected("Manual"))
                     assertEquals(global, selected("GLOBAL"))
+                    assertEquals(installed, activeAssets())
                     backend.stopVpn()
                     assertEquals(ServiceState.STOPPED, backend.serviceState.value)
                     assertNull(Global.activeCoreWorkDirectory)
                     start()
                     assertEquals("REJECT", selected("Manual"))
                     assertEquals(global, selected("GLOBAL"))
+                    assertEquals(installed, activeAssets())
                 } finally {
                     source.delete()
                     backend.stopVpn()

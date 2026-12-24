@@ -31,6 +31,76 @@ class RuntimeLogStoreTest {
     }
 
     @Test
+    fun tailReadsOnlyNeededFilesAndPreservesLongUtf8LinesAndCrLf() {
+        val store = RuntimeLogStore()
+        val file = temporaryFolder.newFile("runtime.log")
+        val longLine = "测试".repeat(4_000)
+        file.writeText("discard\r\n$longLine\r\n\r\nlast")
+        // An inaccessible old archive must not prevent a complete current-file tail.
+        assertTrue(store.backupFile(file, 1).mkdir())
+        assertEquals("$longLine\n\nlast", store.readTail(file, 3))
+        assertEquals("", store.readTail(file, 0))
+    }
+
+    @Test
+    fun incrementalTailSanitizesAppendsAndHandlesPartialLinesAndExternalRewrites() {
+        val store = RuntimeLogStore()
+        val file = temporaryFolder.newFile("runtime.log")
+        file.writeText("old\ntoken=private\n")
+        assertEquals("old\ntoken=***", store.readTail(file, 2))
+        file.appendText("password=private\n")
+        assertEquals("token=***\npassword=***", store.readTail(file, 2))
+        file.appendText("part")
+        assertEquals("password=***\npart", store.readTail(file, 2))
+        file.appendText("ial\n")
+        assertEquals("password=***\npartial", store.readTail(file, 2))
+        file.writeText("different-".repeat(20) + "\nfresh\nlast\n")
+        assertEquals("fresh\nlast", store.readTail(file, 2))
+        file.writeText("reset\n")
+        assertEquals("reset", store.readTail(file, 2))
+        store.clear(file)
+        assertEquals("", store.readTail(file, 2))
+    }
+
+    @Test
+    fun authorizationAcrossAppendsIsSanitizedBeforeReturningAndUsesPhysicalLineBudget() {
+        val store = RuntimeLogStore()
+        val file = temporaryFolder.newFile("runtime.log")
+        store.backupFile(file, 1).writeText("archived\n")
+        file.writeText("old\nAuthorization=Bearer\n")
+        store.readTail(file, 2)
+        file.appendText("private-value\n")
+        assertEquals("Authorization=***", store.readTail(file, 2))
+        file.writeText("Authorization=Bearer\nprivate-value\n")
+        assertEquals("Authorization=***", store.readTail(file, 2))
+    }
+
+    @Test
+    fun externalRewriteWithIdenticalEndsCannotReuseStaleMiddleLines() {
+        val store = RuntimeLogStore()
+        val file = temporaryFolder.newFile("runtime.log")
+        val first = "A".repeat(129)
+        val last = "B".repeat(129)
+        file.writeText("$first\nold\n$last\n")
+        store.readTail(file, 3)
+        file.writeText("$first\nnew\n$last\nadded\n")
+        assertEquals("new\n$last\nadded", store.readTail(file, 3))
+    }
+
+    @Test
+    fun incrementalTailResetsOnRotationAndRespectsChangedLineLimit() {
+        val store = RuntimeLogStore(maxBytes = 10, backupCount = 2)
+        val file = temporaryFolder.newFile("runtime.log")
+        store.append(file, "one")
+        store.append(file, "two")
+        assertEquals("one\ntwo", store.readTail(file, 2))
+        store.append(file, "three")
+        assertEquals("two\nthree", store.readTail(file, 2))
+        assertEquals("one\ntwo\nthree", store.readTail(file, 3))
+        assertEquals("three", store.readTail(file, 1))
+    }
+
+    @Test
     fun readRotatesOversizedExternalWriterLog() {
         val store = RuntimeLogStore(maxBytes = 40, backupCount = 1)
         val file = temporaryFolder.newFile("runtime.log")

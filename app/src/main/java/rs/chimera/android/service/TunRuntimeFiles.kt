@@ -1,7 +1,6 @@
 package rs.chimera.android.service
 
 import android.content.Context
-import android.content.res.AssetManager
 import rs.chimera.android.Global
 import rs.chimera.android.util.PrivacySafeLog
 import rs.chimera.android.util.runCatchingRecoverable
@@ -9,6 +8,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipFile
 
 internal object TunRuntimeFiles {
     fun resolveProfilePath(context: Context): String {
@@ -26,20 +26,19 @@ internal object TunRuntimeFiles {
     }
 
     fun copyRuntimeAssetsIfAvailable(
-        assets: AssetManager,
+        context: Context,
         cacheDir: File,
     ) {
-        listOf("Country.mmdb", "geosite.dat").forEach { name ->
+        val names = listOf("Country.mmdb", "geosite.dat")
+        val entries = runCatchingRecoverable {
+            ZipFile(context.applicationInfo.sourceDir).use { apk ->
+                names.associateWith { apk.getEntry("assets/clash-res/$it") }
+            }
+        }.getOrNull()
+        names.forEach { name ->
             runCatchingRecoverable {
-                assets.open("clash-res/$name").use { input ->
-                    val output = File(cacheDir, name)
-                    output.deleteOnExit()
-                    if (!output.exists()) {
-                        output.createNewFile()
-                    }
-                    output.outputStream().use { stream ->
-                        input.copyTo(stream)
-                    }
+                RuntimeAssetCache.install(File(cacheDir, name), entries?.get(name)) {
+                    context.assets.open("clash-res/$name")
                 }
             }.onFailure { error ->
                 PrivacySafeLog.warning(TAG, "Runtime asset unavailable", error, debugDetail = name)

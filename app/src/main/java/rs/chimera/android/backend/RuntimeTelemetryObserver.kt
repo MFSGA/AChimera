@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import rs.chimera.android.backend.model.BackendRuntimeErrorSource
 import rs.chimera.android.backend.model.MemoryInfo
 import rs.chimera.android.backend.model.ProxyGroupSnapshot
+import rs.chimera.android.backend.model.reuseSharedDetailsFrom
 import rs.chimera.android.backend.model.ServiceState
 import rs.chimera.android.backend.model.TrafficSnapshot
 import rs.chimera.android.util.runCatchingPreservingCancellation
@@ -156,7 +157,7 @@ internal class RuntimeTelemetryObserver(
                 synchronized(proxyGroupsRevisionLock) {
                     if (revision == proxyGroupsRevision && serviceState.value == ServiceState.RUNNING) {
                         clearError(BackendRuntimeErrorSource.PROXY_GROUPS)
-                        _proxyGroups.value = groups
+                        _proxyGroups.value = groups.reuseSharedDetailsFrom(_proxyGroups.value)
                     }
                 }
             }.onFailure { error ->

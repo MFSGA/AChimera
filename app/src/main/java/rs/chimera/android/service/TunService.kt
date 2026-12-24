@@ -268,10 +268,7 @@ class TunService : VpnService(), VpnRuntimeControl {
             legacyWorkDirectory = Global.application.cacheDir,
             profileWorkDirectory = workDirectory,
         )
-        TunRuntimeFiles.copyRuntimeAssetsIfAvailable(
-            Global.application.assets,
-            workDirectory,
-        )
+        TunRuntimeFiles.copyRuntimeAssetsIfAvailable(this, workDirectory)
         currentCoroutineContext().ensureActive()
 
         var currentTunFd: Int? = null
