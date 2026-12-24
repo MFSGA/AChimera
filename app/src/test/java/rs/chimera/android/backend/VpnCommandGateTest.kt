@@ -63,6 +63,23 @@ class VpnCommandGateTest {
     }
 
     @Test
+    fun stopQueuedBehindReloadSurvivesCallerCancellation() = runBlocking {
+        val gate = VpnCommandGate { ServiceState.RUNNING }
+        val release = CompletableDeferred<Unit>()
+        val reload = async(start = CoroutineStart.UNDISPATCHED) { gate.restart { release.await() } }
+        var stops = 0
+        val stop = async(start = CoroutineStart.UNDISPATCHED) {
+            gate.stop { if (it) stops++ }
+        }
+        stop.cancel()
+        release.complete(Unit)
+        reload.await()
+        stop.join()
+        assertEquals(1, stops)
+        assertTrue(stop.isCancelled)
+    }
+
+    @Test
     fun repeatedStopDoesNotDispatchRuntimeShutdown() = runBlocking {
         val gate = VpnCommandGate { ServiceState.STOPPED }
         var shouldStopRuntime = true

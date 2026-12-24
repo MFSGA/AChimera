@@ -1,6 +1,9 @@
 package rs.chimera.android.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal class VpnLifecycleGate {
     data class StopRequest(
@@ -64,6 +67,18 @@ internal class VpnLifecycleGate {
     @Synchronized
     fun canRunRuntime(): Boolean =
         startRequested && !stopRequested && !cleanupStarted
+
+    // The caller owns runtimeMutex. Once the old core is released, cancellation of a
+    // scheduler/UI job must not abandon the service between STOPPING and RUNNING.
+    suspend fun reload(release: () -> Unit, start: suspend () -> Unit) {
+        currentCoroutineContext().ensureActive()
+        if (!canRunRuntime()) throw CancellationException("VPN service is stopping")
+        withVpnCleanupContext {
+            release()
+            if (!canRunRuntime()) throw CancellationException("VPN runtime reload cancelled")
+            start()
+        }
+    }
 
     @Synchronized
     fun canHandleUnexpectedCoreStop(): Boolean =

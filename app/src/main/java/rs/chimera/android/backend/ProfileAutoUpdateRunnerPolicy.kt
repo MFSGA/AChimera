@@ -3,6 +3,16 @@ package rs.chimera.android.backend
 import kotlinx.coroutines.CancellationException
 import rs.chimera.android.backend.model.ProfileSummary
 
+internal fun shouldReloadUpdatedProfile(
+    revisions: Map<String, Long>,
+    activeProfile: ProfileSummary?,
+    loaded: CoreProfileRevision?,
+): Boolean =
+    activeProfile != null &&
+        activeProfile.lastUpdated != null &&
+        revisions[activeProfile.id] == activeProfile.lastUpdated &&
+        !coreProfileRevisionMatches(loaded, activeProfile)
+
 internal fun updateMatchesCurrentSource(
     profileId: String,
     sourceProfiles: List<ProfileSummary>,

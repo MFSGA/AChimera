@@ -66,6 +66,19 @@ class ControllerSnapshotMappingTest {
     }
 
     @Test
+    fun restoreIncludesGlobalAndNamedSelectorsRegardlessOfUiMode() {
+        val groups = listOf(
+            Proxy("GLOBAL", "Selector", listOf("Manual"), "Manual", emptyList()),
+            Proxy("Manual", "Selector", listOf("A"), "A", emptyList()),
+            Proxy("A", "Vless", emptyList(), null, emptyList()),
+        ).toSelectionRestoreSnapshots()
+
+        val plan = planProxySelectionRestore(groups, mapOf("GLOBAL" to "Manual", "Manual" to "A"))
+        assertEquals(listOf(SavedProxySelection("GLOBAL", "Manual"), SavedProxySelection("Manual", "A")), plan.selections)
+        assertEquals(emptyList<String>(), plan.obsoleteGroups)
+    }
+
+    @Test
     fun directModeUsesSyntheticDirectGroup() {
         val mapped = listOf(
             Proxy(

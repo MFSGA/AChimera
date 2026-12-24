@@ -4,6 +4,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import rs.chimera.android.backend.model.ServiceState
 import rs.chimera.android.service.VpnStopInProgressException
+import rs.chimera.android.service.withVpnCleanupContext
 
 /** Both UI variants enter the same command gate; Android callbacks retain their lifecycle gate. */
 internal class VpnCommandGate(private val state: () -> ServiceState) {
@@ -17,8 +18,12 @@ internal class VpnCommandGate(private val state: () -> ServiceState) {
         }
     }
 
-    suspend fun stop(action: suspend (shouldStopRuntime: Boolean) -> Unit) = mutex.withLock {
-        action(state() != ServiceState.STOPPED && state() != ServiceState.STOPPING)
+    // requestStop has already cleared the in-memory run request. Finish persistence and
+    // cleanup even if the calling screen disappears while a reload holds the command lock.
+    suspend fun stop(action: suspend (shouldStopRuntime: Boolean) -> Unit) = withVpnCleanupContext {
+        mutex.withLock {
+            action(state() != ServiceState.STOPPED && state() != ServiceState.STOPPING)
+        }
     }
 
     suspend fun restart(action: suspend () -> Unit) {

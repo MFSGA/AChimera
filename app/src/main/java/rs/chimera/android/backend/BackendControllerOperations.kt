@@ -30,16 +30,16 @@ internal class BackendControllerOperations(
     private var controllerSocketPath: String? = null
     private var controllerInstance: ClashController? = null
     private val controller: ClashController
-        get() {
-            val currentSocketPath = socketPath()
-            return synchronized(controllerLock) {
-                if (controllerSocketPath != currentSocketPath) {
-                    controllerInstance = ClashController(currentSocketPath)
-                    controllerSocketPath = currentSocketPath
-                }
-                checkNotNull(controllerInstance)
-            }
+        get() = controllerFor(socketPath())
+
+    private fun controllerFor(path: String): ClashController = synchronized(controllerLock) {
+        if (controllerSocketPath != path) {
+            controllerInstance = ClashController(path)
+            controllerSocketPath = path
         }
+        checkNotNull(controllerInstance)
+    }
+
     private val proxyProviderOperations = ProxyProviderOperationCoordinator()
 
     suspend fun fetchTraffic(): TrafficSnapshot = withControllerContext {
@@ -66,14 +66,13 @@ internal class BackendControllerOperations(
         controller.getProxies().toProxyGroupSnapshots(mode, proxySubtitlePattern())
     }
 
-    suspend fun fetchProxyGroupsForSelectionRestore(): List<ProxyGroupSnapshot> = withControllerContext {
-        // Use the full group view even when the active mode is DIRECT; otherwise valid choices look stale.
-        controller.getProxies().toProxyGroupSnapshots(Mode.RULE, proxySubtitlePattern())
+    suspend fun fetchProxyGroupsForSelectionRestore(path: String): List<ProxyGroupSnapshot> = withControllerContext {
+        controllerFor(path).getProxies().toSelectionRestoreSnapshots()
     }
 
-    suspend fun restoreProxySelection(groupName: String, proxyName: String) = withControllerContext {
+    suspend fun restoreProxySelection(path: String, groupName: String, proxyName: String) = withControllerContext {
         // Called only after core initialization, while the VPN service is still STARTING.
-        controller.selectProxy(groupName, proxyName)
+        controllerFor(path).selectProxy(groupName, proxyName)
     }
 
     suspend fun listProxyGroups(): List<ProxyGroupSnapshot> =

@@ -315,7 +315,7 @@ class TunService : VpnService(), VpnRuntimeControl {
                     logFilePath = "${Global.application.cacheDir}/chimera-rs.log",
                 ),
             ).also { result ->
-                if (result.isSuccess) restoreSelections()
+                if (result.isSuccess) restoreSelections(workDirectory.absolutePath)
             }
         }
         currentCoroutineContext().ensureActive()
@@ -328,6 +328,7 @@ class TunService : VpnService(), VpnRuntimeControl {
 
         val finalProfile = startResult.getOrThrow()
         currentCoroutineContext().ensureActive()
+        if (!lifecycleGate.canRunRuntime()) throw CancellationException("VPN service is stopping")
         Global.updateActiveCoreWorkDirectory(workDirectory.absolutePath)
         Global.proxyPort = finalProfile.mixedPort
         currentCoroutineContext().ensureActive()
@@ -589,6 +590,7 @@ class TunService : VpnService(), VpnRuntimeControl {
     private suspend fun restartVpn(restartOnlyIfSystemRoutingIsMissing: Boolean) {
         check(lifecycleGate.canRunRuntime()) { "VPN service is stopping" }
 
+        var reloadStarted = false
         var coreShutdownFailed = false
         try {
             runtimeMutex.withLock {
@@ -609,26 +611,29 @@ class TunService : VpnService(), VpnRuntimeControl {
                         return@withLock
                     }
                 }
-                BackendRuntimeState.updateServiceState(ServiceState.STOPPING)
-                appendRuntimeLog("service runtime reload requested")
-                ensureForegroundService()
-                releaseRuntime(stopCore = true, removeForeground = false)?.let { error ->
-                    coreShutdownFailed = true
-                    throw error
-                }
-
-                if (!lifecycleGate.canRunRuntime()) {
-                    throw CancellationException("VPN runtime reload cancelled")
-                }
-
-                BackendRuntimeState.updateServiceState(ServiceState.STARTING)
-                runVpn()
-                appendRuntimeLog("service runtime reload complete")
+                lifecycleGate.reload(
+                    release = {
+                        reloadStarted = true
+                        BackendRuntimeState.updateServiceState(ServiceState.STOPPING)
+                        appendRuntimeLog("service runtime reload requested")
+                        ensureForegroundService()
+                        releaseRuntime(stopCore = true, removeForeground = false)?.let { error ->
+                            coreShutdownFailed = true
+                            throw error
+                        }
+                    },
+                    start = {
+                        BackendRuntimeState.updateServiceState(ServiceState.STARTING)
+                        runVpn()
+                        appendRuntimeLog("service runtime reload complete")
+                    },
+                )
             }
-        } catch (error: CancellationException) {
-            appendRuntimeLog("service runtime reload cancelled")
-            throw error
         } catch (error: Exception) {
+            if (error is CancellationException && (!reloadStarted || !lifecycleGate.canRunRuntime())) {
+                appendRuntimeLog("service runtime reload cancelled")
+                throw error
+            }
             recordDesiredStop(VpnDesiredStateReason.RUNTIME_FAILED)
             val detail = error.toUserVisibleMessage(
                 this@TunService,

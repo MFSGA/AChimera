@@ -13,10 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import rs.chimera.android.backend.model.ProfileSummary
-import rs.chimera.android.backend.model.ServiceState
 import rs.chimera.android.util.PrivacySafeLog
 
 /** Shares one persisted wake-up job; each profile still has its own due time. */
@@ -95,14 +93,11 @@ class ProfileAutoUpdateJobService : JobService() {
             val result = runProfileAutoUpdateJob {
                 ProfileAutoUpdateRunner(
                     object : ProfileAutoUpdateOperations {
-                        override val serviceState: StateFlow<ServiceState> = backend.serviceState
-
                         override suspend fun listProfiles(): List<ProfileSummary> =
                             backend.listProfiles()
 
-                        override suspend fun updateRemoteProfile(id: String) {
+                        override suspend fun updateRemoteProfile(id: String): Long =
                             backend.updateRemoteProfile(id)
-                        }
 
                         override suspend fun recordAutoUpdateState(
                             id: String,
@@ -111,9 +106,8 @@ class ProfileAutoUpdateJobService : JobService() {
                             backend.recordProfileAutoUpdateState(id, state)
                         }
 
-                        override suspend fun restartVpn() {
-                            backend.restartVpn()
-                        }
+                        override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean =
+                            backend.reloadUpdatedProfileIfNeeded(revisions)
                     },
                 ).run()
             }

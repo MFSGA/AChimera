@@ -12,6 +12,10 @@ import uniffi.chimera_ffi.Mode
 import uniffi.chimera_ffi.Proxy
 import java.util.regex.Pattern
 
+// RULE hides the GLOBAL selector and DIRECT hides all selectors. Restore needs the full set.
+internal fun List<Proxy>.toSelectionRestoreSnapshots(): List<ProxyGroupSnapshot> =
+    toProxyGroupSnapshots(Mode.GLOBAL)
+
 internal fun List<Proxy>.toProxyGroupSnapshots(
     mode: Mode,
     subtitlePattern: Pattern? = null,

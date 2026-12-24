@@ -197,6 +197,43 @@ class ProfileAutoUpdatePolicyTest {
     }
 
     @Test
+    fun switchingAwayDuringBatchDoesNotRestartAnUnrelatedProfile() = runBlocking {
+        val active = remoteProfile("a", true, active = true)
+        val other = remoteProfile("b", false)
+        val operations = FakeOperations(
+            profiles = listOf(active, other),
+            profilesAfterUpdate = listOf(active.copy(isActive = false), other.copy(isActive = true)),
+            initialState = ServiceState.RUNNING,
+        )
+
+        assertFalse(ProfileAutoUpdateRunner(operations).run().restartedVpn)
+        assertEquals(0, operations.restartCount)
+    }
+
+    @Test
+    fun switchingToUpdatedProfileReloadsOnlyWhenItsNewRevisionIsNotLoaded() = runBlocking {
+        val a = remoteProfile("a", true)
+        val b = remoteProfile("b", false, active = true)
+        val operations = FakeOperations(
+            profiles = listOf(a, b),
+            profilesAfterUpdate = listOf(a.copy(isActive = true), b.copy(isActive = false)),
+            initialState = ServiceState.RUNNING,
+        )
+
+        assertTrue(ProfileAutoUpdateRunner(operations).run().restartedVpn)
+        assertEquals(1, operations.restartCount)
+    }
+
+    @Test
+    fun skipsAlreadyLoadedOrSupersededRevisions() {
+        val profile = remoteProfile("a", true, active = true, lastUpdated = 2_000L)
+        val revisions = mapOf("a" to 2_000L)
+        assertFalse(shouldReloadUpdatedProfile(revisions, profile, CoreProfileRevision("a", 2_000L)))
+        assertFalse(shouldReloadUpdatedProfile(revisions, profile.copy(lastUpdated = 3_000L), null))
+        assertTrue(shouldReloadUpdatedProfile(revisions, profile, CoreProfileRevision("a", 1_000L)))
+    }
+
+    @Test
     fun activeProfileUpdateDoesNotRestartVpnUntilServiceIsRunning() = runBlocking {
         val operations = FakeOperations(
             profiles = listOf(remoteProfile(id = "active", autoUpdate = true, active = true)),
@@ -402,7 +439,7 @@ class ProfileAutoUpdatePolicyTest {
         private val cancelRestart: Boolean = false,
         private val profilesAfterUpdate: List<ProfileSummary>? = null,
     ) : ProfileAutoUpdateOperations {
-        override val serviceState = MutableStateFlow(initialState)
+        private val serviceState = MutableStateFlow(initialState)
         val updatedIds = mutableListOf<String>()
         val states = mutableMapOf<String, ProfileAutoUpdateState>()
         var restartCount = 0
@@ -412,14 +449,22 @@ class ProfileAutoUpdatePolicyTest {
             if (cancelListProfiles) throw CancellationException("list cancelled")
             fatalListError?.let { throw it }
             check(!failListProfiles) { "list failed" }
-            return if (updatedIds.isNotEmpty()) profilesAfterUpdate ?: profiles else profiles
+            if (updatedIds.isEmpty()) return profiles
+            return (profilesAfterUpdate ?: profiles).map {
+                if (it.id in updatedIds && it.id !in failedUpdates && it.lastUpdated == null) {
+                    it.copy(lastUpdated = 1_000L)
+                } else {
+                    it
+                }
+            }
         }
 
-        override suspend fun updateRemoteProfile(id: String) {
+        override suspend fun updateRemoteProfile(id: String): Long {
             updatedIds += id
             if (id in cancelledUpdates) throw CancellationException("update cancelled: $id")
             check(id !in failedUpdates) { "update failed: $id" }
             if (stopServiceAfterUpdate) serviceState.value = ServiceState.STOPPED
+            return 1_000L
         }
 
         override suspend fun recordAutoUpdateState(
@@ -431,10 +476,13 @@ class ProfileAutoUpdatePolicyTest {
             states[id] = state
         }
 
-        override suspend fun restartVpn() {
+        override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean {
+            val active = listProfiles().singleOrNull { it.isActive }
+            if (serviceState.value != ServiceState.RUNNING || !shouldReloadUpdatedProfile(revisions, active, null)) return false
             restartCount += 1
             if (cancelRestart) throw CancellationException("restart cancelled")
             check(!failRestart) { "restart failed" }
+            return true
         }
     }
 

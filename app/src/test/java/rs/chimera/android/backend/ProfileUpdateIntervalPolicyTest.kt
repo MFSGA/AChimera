@@ -1,6 +1,5 @@
 package rs.chimera.android.backend
 
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +11,6 @@ import rs.chimera.android.backend.model.ProfileType
 import rs.chimera.android.backend.model.ProfileUpdateInterval
 import rs.chimera.android.backend.model.RemoteProfileRequest
 import rs.chimera.android.backend.model.RemoteProfileSettings
-import rs.chimera.android.backend.model.ServiceState
 import rs.chimera.android.ui.metacubex.activity.ProfileMutationSnapshot
 import rs.chimera.android.viewmodel.matchesMutationSnapshot
 import rs.chimera.android.viewmodel.toProfile
@@ -148,15 +146,15 @@ class ProfileUpdateIntervalPolicyTest {
         var currentProfile = profile.copy(lastUpdated = null)
         var writes = 0
         val operations = object : ProfileAutoUpdateOperations {
-            override val serviceState = MutableStateFlow(ServiceState.STOPPED)
             override suspend fun listProfiles() = listOf(currentProfile)
-            override suspend fun updateRemoteProfile(id: String) {
+            override suspend fun updateRemoteProfile(id: String): Long {
                 currentProfile = currentProfile.copy(autoUpdateIntervalMillis = halfHour, lastUpdated = 6_000L)
+                return 6_000L
             }
             override suspend fun recordAutoUpdateState(id: String, state: ProfileAutoUpdateState) {
                 writes++
             }
-            override suspend fun restartVpn() = error("VPN must remain stopped")
+            override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>) = false
         }
         assertEquals(1, ProfileAutoUpdateRunner(operations) { 5_000L }.run().updated)
         assertEquals(0, writes)
@@ -166,13 +164,13 @@ class ProfileUpdateIntervalPolicyTest {
     fun runnerRecordsCustomIntervalAfterSuccessfulDownload() = runBlocking {
         var recorded: ProfileAutoUpdateState? = null
         val operations = object : ProfileAutoUpdateOperations {
-            override val serviceState = MutableStateFlow(ServiceState.STOPPED)
-            override suspend fun listProfiles() = listOf(profile.copy(lastUpdated = null, autoUpdateIntervalMillis = halfHour))
-            override suspend fun updateRemoteProfile(id: String) = Unit
+            private var committedAt: Long? = null
+            override suspend fun listProfiles() = listOf(profile.copy(lastUpdated = committedAt, autoUpdateIntervalMillis = halfHour))
+            override suspend fun updateRemoteProfile(id: String) = 5_000L.also { committedAt = it }
             override suspend fun recordAutoUpdateState(id: String, state: ProfileAutoUpdateState) {
                 recorded = state
             }
-            override suspend fun restartVpn() = error("VPN must remain stopped")
+            override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>) = false
         }
         assertEquals(1, ProfileAutoUpdateRunner(operations) { 5_000L }.run().updated)
         assertEquals(5_000L + halfHour, recorded?.nextAttemptAt)

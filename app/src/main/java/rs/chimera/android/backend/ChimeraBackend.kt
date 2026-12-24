@@ -71,10 +71,13 @@ interface ChimeraBackend {
         request: RemoteProfileRequest,
         onProgress: (ProfileDownloadProgress) -> Unit = {},
     ): String
+
+    /** Returns the exact revision committed by this download. */
     suspend fun updateRemoteProfile(
         id: String,
         onProgress: (ProfileDownloadProgress) -> Unit = {},
-    )
+    ): Long
+    suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean
     suspend fun updateRemoteProfileSettings(id: String, settings: RemoteProfileSettings, expectedIntervalMillis: Long? = null)
     suspend fun recordProfileAutoUpdateState(id: String, state: ProfileAutoUpdateState): Boolean
     suspend fun verifyProfile(filePath: String): Result<String>
@@ -83,13 +86,12 @@ interface ChimeraBackend {
 
     /**
      * Keeps a matching profile update from replacing its file while the VPN core loads it, then
-     * restores saved choices before returning. The callback must invoke restore after successful
-     * core initialization; if the profile is being updated, restore is skipped without blocking
-     * VPN startup and selections are not persisted until a matching profile is loaded.
+     * restores saved choices before returning. After initialization, pass the new core's work
+     * directory to restore before publishing it as the active runtime.
      */
     suspend fun <T> withCoreProfileLoad(
         profilePath: String,
-        initializeCore: suspend (restoreSelections: suspend () -> Unit) -> T,
+        initializeCore: suspend (restoreSelections: suspend (workDirectory: String) -> Unit) -> T,
     ): T
     suspend fun setMode(mode: ProxyMode?)
     suspend fun resetNetwork()

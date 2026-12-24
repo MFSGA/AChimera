@@ -1,6 +1,10 @@
 package rs.chimera.android.service
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -73,6 +77,45 @@ class VpnLifecycleGateTest {
         assertFalse(gate.beginCleanup())
         assertFalse(gate.requestStart())
         assertFalse(gate.requestStop().accepted)
+    }
+
+    @Test
+    fun cancellingAnUpdateJobAfterReleaseStillFinishesReload() = runBlocking {
+        val gate = VpnLifecycleGate()
+        assertTrue(gate.requestStart())
+        val resume = CompletableDeferred<Unit>()
+        var running = true
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.reload(
+                release = { running = false },
+                start = {
+                    resume.await()
+                    running = true
+                },
+            )
+        }
+        assertFalse(running)
+        job.cancel()
+        resume.complete(Unit)
+        job.join()
+        assertTrue(job.isCancelled)
+        assertTrue(running)
+        assertTrue(gate.requestStop().accepted)
+    }
+
+    @Test
+    fun lifecycleStopDuringReleasePreventsRestart() = runBlocking {
+        val gate = VpnLifecycleGate()
+        assertTrue(gate.requestStart())
+        val result = runCatching {
+            gate.reload(
+                release = { gate.requestStop() },
+                start = { error("must not start another core") },
+            )
+        }
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertTrue(gate.beginCleanup())
+        assertFalse(gate.beginCleanup())
     }
 
     @Test

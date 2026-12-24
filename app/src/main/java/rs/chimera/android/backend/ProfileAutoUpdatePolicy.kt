@@ -1,19 +1,15 @@
 package rs.chimera.android.backend
 
-import kotlinx.coroutines.flow.StateFlow
 import rs.chimera.android.backend.model.ProfileSummary
-import rs.chimera.android.backend.model.ServiceState
 
 internal interface ProfileAutoUpdateOperations {
-    val serviceState: StateFlow<ServiceState>
-
     suspend fun listProfiles(): List<ProfileSummary>
 
-    suspend fun updateRemoteProfile(id: String)
+    suspend fun updateRemoteProfile(id: String): Long
 
     suspend fun recordAutoUpdateState(id: String, state: ProfileAutoUpdateState)
 
-    suspend fun restartVpn()
+    suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean
 }
 
 internal data class ProfileAutoUpdateResult(
@@ -49,25 +45,25 @@ internal class ProfileAutoUpdateRunner(
         val profiles = ProfileAutoUpdatePolicy.eligibleProfiles(allProfiles, now())
         val failures = mutableListOf<String>()
         var updated = 0
-        var activeProfileUpdated = false
+        val revisions = mutableMapOf<String, Long>()
         var retryRequired = false
 
         profiles.forEach { profile ->
             val attemptedAt = now()
             try {
-                operations.updateRemoteProfile(profile.id)
+                val revision = operations.updateRemoteProfile(profile.id)
+                revisions[profile.id] = revision
                 updated += 1
-                activeProfileUpdated = activeProfileUpdated || profile.isActive
                 runCatching {
                     val committed = operations.listProfiles().firstOrNull {
-                        it.id == profile.id && profile.hasSameAutoUpdateSource(it)
+                        it.id == profile.id && it.lastUpdated == revision && profile.hasSameAutoUpdateSource(it)
                     }
                     if (committed != null) {
                         operations.recordAutoUpdateState(
                             profile.id,
                             ProfileAutoUpdatePolicy.bindStateToSource(
                                 committed, ProfileAutoUpdatePolicy.successState(
-                                    attemptedAt, profile.autoUpdateIntervalMillis, committed.lastUpdated ?: attemptedAt,
+                                    attemptedAt, profile.autoUpdateIntervalMillis, revision,
                                 ),
                             ),
                         )
@@ -111,9 +107,9 @@ internal class ProfileAutoUpdateRunner(
         }
 
         var restartedVpn = false
-        if (activeProfileUpdated && operations.serviceState.value == ServiceState.RUNNING) {
-            runCatching { operations.restartVpn() }
-                .onSuccess { restartedVpn = true }
+        if (revisions.isNotEmpty()) {
+            runCatching { operations.reloadUpdatedProfileIfNeeded(revisions) }
+                .onSuccess { restartedVpn = it }
                 .onFailure { error ->
                     error.throwIfCancellationOrFatal()
                     failures += "restart:${error::class.java.simpleName}"

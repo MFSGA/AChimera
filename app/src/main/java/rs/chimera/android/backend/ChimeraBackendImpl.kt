@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.withLock
@@ -363,13 +364,25 @@ class ChimeraBackendImpl(
     private suspend fun updateRemoteProfileReady(
         id: String,
         onProgress: (ProfileDownloadProgress) -> Unit,
-    ) {
+    ): Long = profileUpdateCoordinator.withLock(id) {
+        updateRemoteProfileLocked(id, onProgress)
+    }
+
+    override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean =
         withContext(Dispatchers.IO) {
-            profileUpdateCoordinator.withLock(id) {
-                updateRemoteProfileLocked(id, onProgress)
+            profileRuntimeMutationGate.withLock {
+                // A concurrent startup may already be loading the new revision. Never hold a
+                // profile update lock across restart: the core acquires it while loading.
+                val settled = serviceState.first { it != ServiceState.STARTING }
+                if (settled != ServiceState.RUNNING) return@withLock false
+                val profile = profileCatalogReader.readActiveProfile()
+                if (!shouldReloadUpdatedProfile(revisions, profile, loadedCoreProfileRevision)) {
+                    return@withLock false
+                }
+                vpnOperations.restartVpn()
+                true
             }
         }
-    }
 
     override suspend fun updateRemoteProfileSettings(id: String, settings: RemoteProfileSettings, expectedIntervalMillis: Long?) {
         withContext(Dispatchers.IO) {
@@ -411,7 +424,7 @@ class ChimeraBackendImpl(
     private suspend fun updateRemoteProfileLocked(
         id: String,
         onProgress: (ProfileDownloadProgress) -> Unit,
-    ) {
+    ): Long {
         val targetProfile = profileCatalogStore.readRemoteProfile(id)
         require(targetProfile.type == "REMOTE") { "Profile is not remote" }
         val url = targetProfile.url
@@ -425,7 +438,7 @@ class ChimeraBackendImpl(
         val outputFile = File(targetProfile.filePath)
         var subscriptionUsage: ProfileSubscriptionUsage? = null
 
-        val updatedActiveProfile = withContext(Dispatchers.IO) {
+        val (updatedActiveProfile, revision) = withContext(Dispatchers.IO) {
             ProfileUpdateTransactionPolicy.run(
                 destinationFile = outputFile,
                 update = {
@@ -458,16 +471,17 @@ class ChimeraBackendImpl(
                     }
                 },
                 persistMetadata = { file, backup ->
+                    val updatedAt = nextRemoteProfileCommitTimestamp(
+                        previous = targetProfile.lastUpdated,
+                        now = System.currentTimeMillis(),
+                    )
                     profileCatalogStore.updateRemoteProfileMetadata(
                         id = id,
                         file = file,
                         backup = backup,
-                        updatedAt = nextRemoteProfileCommitTimestamp(
-                            previous = targetProfile.lastUpdated,
-                            now = System.currentTimeMillis(),
-                        ),
+                        updatedAt = updatedAt,
                         subscriptionUsage = subscriptionUsage,
-                    )
+                    ) to updatedAt
                 },
                 beginBackupTransaction = profileStagingStore::markUpdatePending,
                 clearBackupTransaction = profileStagingStore::clearUpdatePending,
@@ -476,11 +490,14 @@ class ChimeraBackendImpl(
         if (!profileAutoUpdateStateStore.clear(id)) {
             PrivacySafeLog.warningDetail(TAG, "Failed to clear updated auto-update state", "profileId=$id")
         }
-        try {
-            if (updatedActiveProfile) Global.restoreProfilePath()
-        } finally {
-            refreshActiveProfile()
+        profileCatalogCoordinator.withLock {
+            try {
+                if (updatedActiveProfile) Global.restoreProfilePath()
+            } finally {
+                refreshActiveProfile()
+            }
         }
+        return revision
     }
 
     private suspend fun verifyProfileReady(filePath: String): Result<String> =
@@ -539,7 +556,7 @@ class ChimeraBackendImpl(
 
     override suspend fun <T> withCoreProfileLoad(
         profilePath: String,
-        initializeCore: suspend (restoreSelections: suspend () -> Unit) -> T,
+        initializeCore: suspend (restoreSelections: suspend (workDirectory: String) -> Unit) -> T,
     ): T {
         loadedCoreProfileRevision = null
         val candidate = withContext(Dispatchers.IO) {
@@ -557,7 +574,7 @@ class ChimeraBackendImpl(
 
             var initialized = false
             try {
-                initializeCore {
+                initializeCore { workDirectory ->
                     if (initialized) return@initializeCore
                     initialized = true
                     loadedCoreProfileRevision = CoreProfileRevision(profile.id, profile.lastUpdated)
@@ -572,7 +589,7 @@ class ChimeraBackendImpl(
                             )
                         },
                         restore = {
-                            restoreProxySelectionsForLockedProfile(profile, profilePath)
+                            restoreProxySelectionsForLockedProfile(profile, File(workDirectory, "clash.sock").absolutePath)
                         },
                     )
                 }
@@ -591,7 +608,7 @@ class ChimeraBackendImpl(
 
     private suspend fun restoreProxySelectionsForLockedProfile(
         profile: ProfileSummary,
-        profilePath: String,
+        socketPath: String,
     ) {
         val profileId = profile.id
         val savedSelections = withContext(Dispatchers.IO) {
@@ -615,7 +632,7 @@ class ChimeraBackendImpl(
         if (savedSelections.selections.isEmpty()) return
 
         val groups = try {
-            controllerOperations.fetchProxyGroupsForSelectionRestore()
+            controllerOperations.fetchProxyGroupsForSelectionRestore(socketPath)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -644,7 +661,7 @@ class ChimeraBackendImpl(
 
         plan.selections.forEach { selection ->
             try {
-                controllerOperations.restoreProxySelection(selection.groupName, selection.proxyName)
+                controllerOperations.restoreProxySelection(socketPath, selection.groupName, selection.proxyName)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -877,7 +894,7 @@ class ChimeraBackendImpl(
         importRemoteProfileSnapshotReady(request, onProgress)
     }
 
-    override suspend fun updateRemoteProfile(id: String, onProgress: (ProfileDownloadProgress) -> Unit): Unit =
+    override suspend fun updateRemoteProfile(id: String, onProgress: (ProfileDownloadProgress) -> Unit): Long =
         withContext(Dispatchers.IO) {
             awaitReady()
             updateRemoteProfileReady(id, onProgress)
