@@ -100,6 +100,14 @@ cargo install just --locked
 ./gradlew :app:assembleDebug -Pchimera.fullAbi=true
 ```
 
+使用与 CI 一致的 `cargo-deny` 检查 Rust 依赖公告、许可证和来源：
+
+```sh
+cargo deny --config uniffi/deny.toml --manifest-path uniffi/Cargo.toml check advisories licenses sources
+```
+
+`clash-lib` 0.32.0 仍依赖已停止维护的 `chrono`。当前[审计配置](uniffi/deny.toml)为这条[停维公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)记录了临时例外。每次升级核心时复查，待核心移除该依赖或出现修复版本时删除此例外。
+
 运行 Kotlin / Android 质量检查：
 
 ```sh

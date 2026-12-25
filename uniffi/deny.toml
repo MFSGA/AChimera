@@ -10,6 +10,7 @@ all-features = false
 
 [advisories]
 ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "Temporary exception for the unmaintained chrono dependency required by clash-lib 0.32.0. No patched release exists. Review on every Chimera_Client upgrade and remove when the core drops chrono or a fixed release is available." },
     { id = "RUSTSEC-2026-0374", reason = "basic-toml 0.1.10 is pulled transitively by Askama in the currently locked UniFFI 0.31.1 bindgen dependency chain; this is an INFO unmaintained advisory with no safe upgrade available; remove this exception when upstream drops basic-toml" },
     { id = "RUSTSEC-2024-0436", reason = "paste is an unmaintained transitive dependency in target-specific netlink code and has no safe upgrade; remove when tun-rs/netlink upstream replaces it" },
     { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile is transitive through the pinned chimera-dns/clash-lib revision and has no safe upgrade; remove when upstream migrates to rustls-pki-types" },
@@ -36,18 +37,13 @@ allow = [
     "Zlib",
 ]
 
-[[licenses.clarify]]
-name = "watfaq-netstack"
-version = "0.25.1"
-expression = "Apache-2.0"
-license-files = []
-
+# The vendored sock2proc manifest omits license metadata. Verify its bundled MIT text.
 [[licenses.clarify]]
 name = "sock2proc"
-version = "0.1.0"
+version = "=0.4.0"
 expression = "MIT"
 license-files = [
-    { path = "src/platform/linux.rs", hash = 0xc3bb3adc },
+    { path = "LICENSE", hash = 0xce4b563c },
 ]
 
 [sources]
@@ -58,7 +54,4 @@ allow-git = [
     "https://github.com/MFSGA/Chimera_Client.git",
     # Chimera_Client v0.32.0 pins this fork for the ShadowTLS ClientHello callback.
     "https://github.com/oxi-proxy/rustls.git",
-    "https://github.com/Watfaq/sock2proc.git",
-    "https://github.com/Watfaq/boring-noise.git",
-    "https://github.com/shadowsocks/shadowsocks-rust.git",
 ]
