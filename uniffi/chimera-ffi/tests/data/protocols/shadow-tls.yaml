@@ -1,0 +1,15 @@
+mixed-port: 7890
+proxies:
+  - name: shadow-tls-test
+    type: ss
+    server: 127.0.0.1
+    port: 443
+    cipher: aes-128-gcm
+    password: test-password
+    plugin: shadow-tls
+    plugin-opts:
+      host: example.com
+      password: test-plugin-password
+      strict: true
+rules:
+  - MATCH,shadow-tls-test

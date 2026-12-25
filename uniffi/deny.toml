@@ -56,9 +56,9 @@ unknown-git = "deny"
 allow-git = [
     "https://github.com/element-hq/async-compat",
     "https://github.com/MFSGA/Chimera_Client.git",
-    "https://github.com/Watfaq/rustls.git",
+    # Chimera_Client v0.32.0 pins this fork for the ShadowTLS ClientHello callback.
+    "https://github.com/oxi-proxy/rustls.git",
     "https://github.com/Watfaq/sock2proc.git",
-    "https://github.com/Watfaq/tokio-rustls.git",
     "https://github.com/Watfaq/boring-noise.git",
     "https://github.com/shadowsocks/shadowsocks-rust.git",
 ]

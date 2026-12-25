@@ -12,7 +12,15 @@ AChimera 提供 Watfaq（Compose）和 MetaCubeX 风格两套可切换界面；�
 
 我们承诺将 **Mihomo 配置兼容**作为持续对齐目标：逐步对齐配置解析与运行行为，并针对支持范围补充验证。这里承诺的是持续缩小与 Mihomo 的兼容差距，不代表当前版本已能不加修改地运行所有 Mihomo 配置。实际支持范围由本项目锁定的上游版本、显式启用的核心 feature、本地[运行时校验](uniffi/chimera-ffi/src/runtime_config.rs)及 Android 集成共同决定。
 
-当前核心锁定于 [Chimera_Client v0.29.1](https://github.com/MFSGA/Chimera_Client/releases/tag/v0.29.1)，对应完整修订 [`f304da1`](https://github.com/MFSGA/Chimera_Client/tree/f304da17b7eaf6a187daf03a96bb1e77a26dd049)。下表依据该修订的 [`clash-lib` 配置类型](https://github.com/MFSGA/Chimera_Client/blob/f304da17b7eaf6a187daf03a96bb1e77a26dd049/clash-lib/src/config/internal/proxy.rs)、[协议转换实现](https://github.com/MFSGA/Chimera_Client/blob/f304da17b7eaf6a187daf03a96bb1e77a26dd049/clash-lib/src/proxy/converters/mod.rs)及本项目[显式启用的 features](uniffi/chimera-ffi/Cargo.toml)整理；它描述的是当前配置与运行实现范围，不是上游能力全集。
+当前核心锁定于 [Chimera_Client v0.32.0](https://github.com/MFSGA/Chimera_Client/releases/tag/v0.32.0)，对应完整修订 [`9de420f`](https://github.com/MFSGA/Chimera_Client/tree/9de420faa20df7bcaae160709f87481da7295ae9)。下表依据该修订的 [`clash-lib` 配置类型](https://github.com/MFSGA/Chimera_Client/blob/9de420faa20df7bcaae160709f87481da7295ae9/clash-lib/src/config/internal/proxy.rs)、[协议转换实现](https://github.com/MFSGA/Chimera_Client/blob/9de420faa20df7bcaae160709f87481da7295ae9/clash-lib/src/proxy/converters/mod.rs)及本项目[显式启用的 features](uniffi/chimera-ffi/Cargo.toml)整理；它描述的是当前配置与运行实现范围，不是上游能力全集。
+
+**升级提示**　v0.32.0 在导入配置和启动核心时都会校验以下设置，应用不会自动改写原配置。
+
+- 核心尚未实现严格路由，会拒绝 `tun.strict-route: true`。依赖此保护的用户请先确认配置兼容性。
+- `dns.default-nameserver` 的引导服务器须使用 IP 地址，不能通过代理或 DHCP 引导。
+- `dns.nameserver-policy` 支持用逗号分组。核心会拒绝规范化后重复或冲突的域名规则，例如同时配置 `+.example.com` 和 `example.com`。
+
+如果配置了 `dns.proxy-server-nameserver`，启动时其中任一 DNS 客户端初始化失败都会阻止核心启动。导入时的静态校验无法验证这一步。
 
 | Mihomo 配置类型 | 当前状态 | 支持范围与已知限制 |
 | --- | --- | --- |

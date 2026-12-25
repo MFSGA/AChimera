@@ -260,6 +260,36 @@ mod tests {
     }
 
     #[test]
+    fn import_and_startup_reject_unsupported_routing_and_conflicting_dns_settings() {
+        let path = unique_temp_path("network-policy.yaml");
+        for (settings, field) in [
+            (
+                "tun: {enable: true, strict-route: true}",
+                "tun.strict-route",
+            ),
+            (
+                "dns: {default-nameserver: ['1.1.1.1#proxy=PROXY']}",
+                "dns.default-nameserver",
+            ),
+            (
+                "dns: {nameserver-policy: {'+.example.com': 1.1.1.1, 'example.com': 9.9.9.9}}",
+                "nameserver-policy has duplicate domain selector",
+            ),
+        ] {
+            let profile = format!("mixed-port: 7890\nproxies: []\nrules: []\n{settings}\n");
+            fs::write(&path, &profile).unwrap();
+            let import = verify_config(path.to_string_lossy().into_owned()).unwrap_err();
+            let startup = load_runtime_config(&path, &profile_override())
+                .err()
+                .expect("startup should reject the same profile as import");
+            assert!(import.to_string().contains(field), "{import}");
+            assert!(startup.contains(field), "{startup}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), profile);
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn profile_proxy_endpoint_uses_profile_bind_address_and_fallback_port() {
         let profile_path = unique_temp_path("mixed-port");
         fs::write(

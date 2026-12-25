@@ -98,6 +98,12 @@ protocol_compatibility_tests!(
     "trojan.yaml"
 );
 protocol_compatibility_tests!(
+    shadow_tls_definition_parses,
+    shadow_tls_runtime_config_builds,
+    shadow_tls_runtime_handler_builds,
+    "shadow-tls.yaml"
+);
+protocol_compatibility_tests!(
     tls_websocket_definition_parses,
     tls_websocket_runtime_config_builds,
     tls_websocket_runtime_handler_builds,
