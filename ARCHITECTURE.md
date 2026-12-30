@@ -130,6 +130,14 @@ Clash 核心的工作目录隔离在应用 cache 下，以配置文件规范化�
 
 服务回调和 FFI 异常仍然向共享状态存储发布结果。本实现尚未把 Android 与 Rust 生命周期合并为一个跨语言状态机；任何进一步调整都需要验证停止、重启、权限撤销、系统恢复和核心异常退出的交错情况。
 
+## 控制器超时与按需采样
+
+Android 通过 Hyper 访问核心的 Unix socket。Rust 为连接、响应头和完整响应体设置共同的超时。流量摘要与内存查询为 3 秒，代理组读取与切换等常规请求为 5 秒，DNS 查询与网络重置为 10 秒，配置 PUT 为 15 秒，Provider 更新与健康检查为 30 秒。节点测速在核心指定时限外预留 2 秒给 IPC。超时后不自动重试写操作，节点切换结束后由 backend 再次拉取快照核对实际状态。
+
+`RuntimeTelemetryObserver` 的循环改编自 [Wings 的 ServicePolling.kt](https://github.com/rust-proxy/Wings/blob/7b3d29e62da29821f85d9bdea8e727bcc218056f/shared/src/commonMain/kotlin/rs/wings/shared/viewmodel/ServicePolling.kt)。服务运行、应用在前台且页面有订阅时才轮询对应指标。Compose 首页订阅流量和内存，代理面板订阅代理组。Meta 首页订阅流量和代理组，代理页订阅代理组。页面离开后释放订阅。内存与代理组轮询间隔均为 10 秒，手动刷新和节点切换后的核对独立执行。
+
+流量摘要仅由一条定时循环拉取。单独为界面服务时每 3 秒一次。开启动态通知且亮屏时，通知与界面共享每秒一次的结果。通知需要收到总量不变的样本才能把网速归零。熄屏后通知取消订阅。导出诊断时会单独读取当前指标，无法获取的值标为 `none`。以上采样间隔从上次请求完成后开始计算。
+
 ## 代理快照与运行日志
 
 同一轮控制器快照内的代理组共享一张节点详情表。首页每次只遍历每张表一次。遥测刷新遇到内容相同的共享表时沿用上轮引用，减少逐组重复比较。直连模式展示固定的 `DIRECT` 条目，跳过完整代理列表请求。
@@ -140,7 +148,7 @@ MetaCubeX 实时日志查看页使用 CMFA 的列表行、反向布局、工具�
 
 ## 验证
 
-在已授予 VPN 权限、没有配置的临时模拟器上，向 instrumentation 传入 `-e realCoreRestart true -e class rs.chimera.android.ProxySelectionRestartInstrumentedTest`，可关闭核心选项缓存，验证应用层对普通组与 `GLOBAL` 的选择恢复，以及重载和停启前后两个资源文件的复用。常规运行跳过此用例，避免占用设备 VPN。
+在已授予 VPN 权限、没有配置的临时模拟器上，向 instrumentation 传入 `-e realCoreRestart true -e class rs.chimera.android.ProxySelectionRestartInstrumentedTest`，可关闭核心选项缓存，验证应用层对普通组与 `GLOBAL` 的选择恢复，以及重载和停启前后两个资源文件的复用。常规运行跳过此用例，避免占用设备 VPN。可选的空闲采样、大节点组测试和虚拟时间验证见[性能回归说明](docs/runtime-performance.md)。
 
 JVM 测试覆盖初始化等待与取消、VPN 命令并发、状态投影、设置兼容解析和既有配置事务策略。Android instrumentation 测试用于两套界面、偏好存储、VPN 前置条件及原生桥接；测试代码编译通过与设备上执行通过必须分别报告。
 

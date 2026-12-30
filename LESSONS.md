@@ -21,6 +21,7 @@
 | LESSON-20261022-003 | 2026-10-22 | CI Android SDK setup | Emulator SDK 下载遇到 Premature EOF，后续检查未运行 | [失败 run 39699535693](https://github.com/MFSGA/AChimera/actions/runs/39699535693)、[修复验证 run 39700416292](https://github.com/MFSGA/AChimera/actions/runs/39700416292) | Verified |
 | LESSON-20261028-001 | 2026-10-28 | MetaCubeX proxy filter | 过滤回退页未更新已记忆的代理组 | API 36 模拟器本地复现；`ProxyDisplayPolicyTest` 回归用例与 CMFA 页面行为比对 | Verified |
 | LESSON-20261028-002 | 2026-10-28–2026-10-29 | Local Android emulator visual QA | 代理组分页验证期间宿主 QEMU 多次 SIGSEGV（Emulator 36.5.11、36.6.11） | 本机 `coredumpctl` 记录 PIDs 582176、588059、594806、620358、748266、757448；操作与崩溃的时间关系见下文，不能据此确认因果 | Mitigated |
+| LESSON-20261231-001 | 2026-12-31 | Android 本地构建 | 并发 Gradle 任务争用 Kotlin 增量缓存 | 两个构建均报告同一缓存目录重复注册 | Verified |
 
 ## 条目模板
 
@@ -146,3 +147,10 @@
 - 复验命令、场景和真实结果：此前重复的 `adb -s emulator-5558 shell input tap 430 273` 后可在 `coredumpctl list` 中观察到宿主 `SIGSEGV`；本次两次横向分页尝试后 ADB 脱机并出现 PID `620358`。在独立 AVD `chimera-ui-rollback-36` 点击 CMFA 代理组标签后，ADB 脱机，`coredumpctl info 748266` 确认 QEMU `SIGSEGV`、AVD 名和不可符号化栈帧。之后在独立 AVD `chimera-ui-alignment-36.6` 的 CMFA 代理页滚动标签并点选组标签，ADB 返回 `error: closed`，`coredumpctl info 757448` 确认 QEMU `SIGSEGV`、Emulator 36.6.11、AVD 名及不可符号化栈帧；未重启或清除这两个 AVD 数据。此前恢复时 `./scripts/start-emulator.sh CMFA_Settings_5558` 因本机没有该 AVD 名而安全退出；随后在 `emulator-5558` 启动当时可用的 `chimera-api36`，等待 `sys.boot_completed=1`，`installDebug` 成功。重新导入并激活测试配置后主页显示服务运行，`dumpsys vpn_management` 为 `Active vpn type: 1`。代理节点切换即时/稳定截图仍保存在仓库外；源码对照和 JVM 单测不能证明宿主崩溃已修复。
 - 关联独立事件（用于累计出现次数）：无
 - 是否提议升级治理规范及审批链接：否
+
+### LESSON-20261231-001: 同一工作区并发 Gradle 构建争用 Kotlin 增量缓存
+
+- 发生时间为 2026-12-31 02:52（Asia/Shanghai），影响本地 Android Debug 构建。严重度 Low，状态 Verified。
+- 在 JDK 25、Gradle 9.4.1 环境中，一个进程仍在构建 Debug APK 和测试 APK 时，另一个进程从同一工作目录启动过滤后的 `:app:testDebugUnitTest`。两个进程都执行了 `:app:compileDebugKotlin`，日志均报告 `Storage ... is already registered`、`Could not close incremental caches`，随后回退到独立编译。冲突路径位于 `app/build/kotlin/compileDebugKotlin/cacheable`。
+- 两次编译共享增量缓存。本次停止重叠的测试命令，等待前一构建退出，随后串行执行验证。没有清除用户缓存或修改项目编译参数。复验使用默认增量设置运行 `./gradlew --offline --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest ktlintCheck testDebugUnitTest lintDebug --continue`，构建成功，713 项 JVM 测试通过。
+- 后续将同一模块的构建和测试任务交给一次 Gradle 调用调度，或等待前一构建退出。没有关联事故，不提议改变治理规范。

@@ -47,6 +47,7 @@ docs/*
 !docs/ai-development-governance.md
 !docs/ai-review-checklist.md
 !docs/first-run-onboarding.md
+!docs/runtime-performance.md
 
 clash-andriod/
 
