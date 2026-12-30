@@ -58,14 +58,16 @@ impl ClashController {
     ) -> Result<DelayResponse, ChimeraError> {
         debug!("controller get_proxy_delay proxy={}", name);
         let test_url = url.unwrap_or_else(|| "http://www.gstatic.com/generate_204".to_string());
-        let timeout_ms = timeout.unwrap_or(5000);
+        let timeout_ms = timeout.unwrap_or(5000).max(1);
         let path = format!(
             "/proxies/{}/delay?url={}&timeout={}",
             encode(&name),
             encode(&test_url),
             timeout_ms
         );
-        self.request("GET", &path, None).await
+        // Let the core return its own delay timeout before the IPC deadline.
+        let budget = std::time::Duration::from_millis(timeout_ms as u64 + 2_000);
+        self.request_with_budget("GET", &path, None, budget).await
     }
 
     pub async fn get_memory(&self) -> Result<MemoryResponse, ChimeraError> {

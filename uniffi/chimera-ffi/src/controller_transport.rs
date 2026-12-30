@@ -1,5 +1,6 @@
 use crate::ChimeraError;
 use crate::controller::ClashController;
+use std::time::Duration;
 
 #[cfg(unix)]
 use http_body_util::{BodyExt, Full};
@@ -17,6 +18,18 @@ use hyperlocal::{UnixConnector, Uri as UnixUri};
 #[cfg(unix)]
 pub(crate) type UnixClient = Client<UnixConnector, Full<Bytes>>;
 
+fn request_budget(method: &str, path: &str) -> Duration {
+    let route = path.split('?').next().unwrap_or(path);
+    Duration::from_secs(match (method, route) {
+        ("GET", "/memory" | "/connections/summary") => 3,
+        ("PUT", "/configs") => 15,
+        ("PUT", p) if p.starts_with("/providers/") => 30,
+        ("GET", p) if p.starts_with("/providers/") && p.ends_with("/healthcheck") => 30,
+        (_, "/network/reset" | "/dns/query") => 10,
+        _ => 5,
+    })
+}
+
 impl ClashController {
     pub(crate) fn for_socket_path(socket_path: String) -> Self {
         Self {
@@ -26,7 +39,26 @@ impl ClashController {
         }
     }
 
+    // One budget covers connecting, receiving headers and draining the body.
+    // Dropping the future cancels the wait. Never retry a possibly applied write.
     async fn do_request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+        budget: Duration,
+    ) -> Result<hyper::body::Bytes, ChimeraError> {
+        tokio::time::timeout(budget, self.exchange(method, path, body))
+            .await
+            .map_err(|_| ChimeraError::Runtime {
+                details: format!(
+                    "controller {method} timed out after {} ms",
+                    budget.as_millis()
+                ),
+            })?
+    }
+
+    async fn exchange(
         &self,
         method: &str,
         path: &str,
@@ -96,7 +128,9 @@ impl ClashController {
         path: &str,
         body: Option<Vec<u8>>,
     ) -> Result<(), ChimeraError> {
-        self.do_request(method, path, body).await.map(|_| ())
+        self.do_request(method, path, body, request_budget(method, path))
+            .await
+            .map(|_| ())
     }
 
     pub(crate) async fn request<T>(
@@ -108,9 +142,69 @@ impl ClashController {
     where
         T: serde::de::DeserializeOwned,
     {
-        let body_bytes = self.do_request(method, path, body).await?;
+        self.request_with_budget(method, path, body, request_budget(method, path))
+            .await
+    }
+
+    pub(crate) async fn request_with_budget<T: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+        budget: Duration,
+    ) -> Result<T, ChimeraError> {
+        let body_bytes = self.do_request(method, path, body, budget).await?;
         serde_json::from_slice(&body_bytes).map_err(|error| ChimeraError::Runtime {
             details: format!("failed to decode controller response: {error}"),
         })
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[test]
+    fn budgets_distinguish_telemetry_from_long_operations() {
+        assert_eq!(request_budget("GET", "/memory").as_secs(), 3);
+        assert_eq!(request_budget("GET", "/connections/summary").as_secs(), 3);
+        assert_eq!(request_budget("PUT", "/proxies/manual").as_secs(), 5);
+        assert_eq!(request_budget("PUT", "/providers/rules/list").as_secs(), 30);
+        assert_eq!(request_budget("PUT", "/configs?force=true").as_secs(), 15);
+    }
+
+    #[tokio::test]
+    async fn stalled_headers_and_partial_bodies_time_out_without_leaking_paths() {
+        let path =
+            std::env::temp_dir().join(format!("chimera-stalled-{}.sock", std::process::id()));
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let client = ClashController::for_socket_path(path.to_string_lossy().into_owned());
+        for send_headers in [false, true] {
+            let server = async {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut bytes = [0; 512];
+                assert!(stream.read(&mut bytes).await.unwrap() > 0);
+                if send_headers {
+                    stream
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{")
+                        .await
+                        .unwrap();
+                }
+                let mut probe = [0];
+                assert_eq!(stream.read(&mut probe).await.unwrap(), 0);
+            };
+            let request =
+                client.do_request("PUT", "/proxies/private", None, Duration::from_millis(250));
+            let (outcome, ()) = tokio::time::timeout(Duration::from_secs(3), async {
+                tokio::join!(request, server)
+            })
+            .await
+            .unwrap();
+            let error = outcome.unwrap_err().to_string();
+            assert!(error.contains("timed out"));
+            assert!(!error.contains("private"));
+        }
+        std::fs::remove_file(path).unwrap();
     }
 }
