@@ -1,10 +1,15 @@
 package rs.chimera.android
 
+import android.os.Bundle
+import android.os.Debug
+import android.os.Process
+import android.os.SystemClock
 import android.system.Os
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -48,24 +53,66 @@ class ProxySelectionRestartInstrumentedTest {
                     }
                 }
                 suspend fun selected(group: String) = backend.listProxyGroups().single { it.name == group }.selected
+                val arguments = InstrumentationRegistry.getArguments()
+                val nodes = arguments.getString("benchmarkNodes")?.toInt() ?: 0
+                require(nodes in 0..1000)
+                val proxies = (1..nodes).joinToString { index ->
+                    "{name: bench-$index, type: socks5, server: 127.0.0.1, port: 1080}"
+                }
+                val members = (1..nodes).joinToString("") { ", bench-$it" }
                 var id: String? = null
                 try {
                     source.writeText(
                         """
                         mode: global
                         profile: {store-selected: false}
-                        proxies: []
+                        proxies: [$proxies]
                         proxy-groups:
                           - name: Manual
                             type: select
-                            proxies: [DIRECT, REJECT]
+                            proxies: [DIRECT, REJECT$members]
                         rules: [ "MATCH,DIRECT" ]
                         """.trimIndent(),
                     )
                     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", source)
                     backend.importLocalProfile(uri, "Restart test")
                     id = backend.listProfiles().single().id
+                    val started = SystemClock.elapsedRealtime()
                     start()
+                    val startupMs = SystemClock.elapsedRealtime() - started
+                    if (nodes > 0) {
+                        repeat(6) {
+                            val begin = SystemClock.elapsedRealtimeNanos()
+                            val group = backend.listProxyGroups().single { it.name == "Manual" }
+                            val elapsed = SystemClock.elapsedRealtimeNanos() - begin
+                            assertEquals(nodes + 2, group.proxies.size)
+                            val metrics = Bundle().apply {
+                                putLong("groupReadUs", elapsed / 1_000)
+                                putLong("startupMs", startupMs)
+                                putInt("nodes", nodes)
+                            }
+                            InstrumentationRegistry.getInstrumentation().sendStatus(2, metrics)
+                        }
+                    }
+                    val samples = arguments.getString("idleSamples")?.toInt() ?: 0
+                    if (samples > 0) {
+                        delay(5_000)
+                        repeat(samples) { index ->
+                            val begin = SystemClock.elapsedRealtime()
+                            val cpu = Process.getElapsedCpuTime()
+                            delay(10_000)
+                            check(backend.serviceState.value == ServiceState.RUNNING)
+                            val metrics = Bundle().apply {
+                                putLong("cpuMs", Process.getElapsedCpuTime() - cpu)
+                                putLong("elapsedMs", SystemClock.elapsedRealtime() - begin)
+                                putLong("startupMs", startupMs)
+                                putInt("pssKiB", Debug.getPss().toInt())
+                                putLong("nativeHeapBytes", Debug.getNativeHeapAllocatedSize())
+                                putInt("sample", index)
+                            }
+                            InstrumentationRegistry.getInstrumentation().sendStatus(2, metrics)
+                        }
+                    }
                     val installed = activeAssets()
                     assertEquals("DIRECT", selected("Manual"))
                     val global = if (selected("GLOBAL") == "Manual") "DIRECT" else "Manual"

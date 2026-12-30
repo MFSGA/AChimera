@@ -17,9 +17,9 @@ internal data class DiagnosticsBundleInput(
     val serviceError: String?,
     val vpnSystemStatus: VpnSystemStatus,
     val activeProfile: ProfileSummary?,
-    val traffic: TrafficSnapshot,
-    val memoryInfo: MemoryInfo,
-    val proxyGroupCount: Int,
+    val traffic: TrafficSnapshot?,
+    val memoryInfo: MemoryInfo?,
+    val proxyGroupCount: Int?,
     val runtimeError: BackendRuntimeError?,
     val runtimeLogs: String,
     val privatePathPrefixes: List<String> = emptyList(),
@@ -57,12 +57,12 @@ internal object DiagnosticsBundleBuilder {
 
         appendLine()
         appendLine("[runtime_metrics]")
-        appendLine("download_total_bytes=${input.traffic.downloadTotal}")
-        appendLine("upload_total_bytes=${input.traffic.uploadTotal}")
-        appendLine("connection_count=${input.traffic.connectionCount}")
-        appendLine("memory_in_use_bytes=${input.memoryInfo.inUse}")
-        appendLine("memory_os_limit_bytes=${input.memoryInfo.osLimit}")
-        appendLine("proxy_group_count=${input.proxyGroupCount}")
+        appendLine("download_total_bytes=${input.traffic?.downloadTotal ?: NONE}")
+        appendLine("upload_total_bytes=${input.traffic?.uploadTotal ?: NONE}")
+        appendLine("connection_count=${input.traffic?.connectionCount ?: NONE}")
+        appendLine("memory_in_use_bytes=${input.memoryInfo?.inUse ?: NONE}")
+        appendLine("memory_os_limit_bytes=${input.memoryInfo?.osLimit ?: NONE}")
+        appendLine("proxy_group_count=${input.proxyGroupCount ?: NONE}")
 
         appendLine()
         appendLine("[backend_runtime_error]")

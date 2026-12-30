@@ -14,6 +14,13 @@ import rs.chimera.android.backend.model.VpnSystemStatus
 
 class DiagnosticsBundleBuilderTest {
     @Test
+    fun unavailableMetricsAreDistinctFromMeasuredZero() {
+        val bundle = DiagnosticsBundleBuilder.build(input().copy(memoryInfo = null, proxyGroupCount = null))
+        assertTrue(bundle.contains("memory_in_use_bytes=none"))
+        assertTrue(bundle.contains("proxy_group_count=none"))
+    }
+
+    @Test
     fun `bundle includes useful runtime state without profile identity fields`() {
         val bundle = DiagnosticsBundleBuilder.build(
             input(

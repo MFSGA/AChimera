@@ -8,12 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import rs.chimera.android.Global
 import rs.chimera.android.backend.model.BackendRuntimeError
-import rs.chimera.android.backend.model.MemoryInfo
 import rs.chimera.android.backend.model.ProfileSummary
-import rs.chimera.android.backend.model.ProxyGroupSnapshot
 import rs.chimera.android.backend.model.RuntimeLogArchive
 import rs.chimera.android.backend.model.ServiceState
-import rs.chimera.android.backend.model.TrafficSnapshot
 import rs.chimera.android.backend.model.VpnSystemStatus
 import rs.chimera.android.service.RuntimeLogSanitizer
 
@@ -23,9 +20,7 @@ internal class BackendDiagnosticsOperations(
     private val serviceError: StateFlow<String?>,
     private val vpnSystemStatus: StateFlow<VpnSystemStatus>,
     private val activeProfile: StateFlow<ProfileSummary?>,
-    private val traffic: StateFlow<TrafficSnapshot>,
-    private val memoryInfo: StateFlow<MemoryInfo>,
-    private val proxyGroups: StateFlow<List<ProxyGroupSnapshot>>,
+    private val telemetry: RuntimeTelemetryObserver,
     private val runtimeError: StateFlow<BackendRuntimeError?>,
 ) {
     suspend fun readRuntimeLogs(maxLines: Int): String =
@@ -55,6 +50,7 @@ internal class BackendDiagnosticsOperations(
 
     suspend fun buildDiagnosticsBundle(): String = withContext(Dispatchers.IO) {
         val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val metrics = telemetry.diagnosticsMetrics()
         DiagnosticsBundleBuilder.build(
             DiagnosticsBundleInput(
                 generatedAtEpochMillis = System.currentTimeMillis(),
@@ -65,9 +61,9 @@ internal class BackendDiagnosticsOperations(
                 serviceError = serviceError.value,
                 vpnSystemStatus = vpnSystemStatus.value,
                 activeProfile = activeProfile.value,
-                traffic = traffic.value,
-                memoryInfo = memoryInfo.value,
-                proxyGroupCount = proxyGroups.value.size,
+                traffic = metrics.traffic,
+                memoryInfo = metrics.memory,
+                proxyGroupCount = metrics.groupCount,
                 runtimeError = runtimeError.value,
                 runtimeLogs = Global.readRuntimeLogTail(500),
                 privatePathPrefixes = listOf(context.applicationInfo.dataDir),
