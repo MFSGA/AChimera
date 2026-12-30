@@ -448,7 +448,7 @@ dependencies = [
 [[package]]
 name = "boring-noise"
 version = "0.4.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=9de420faa20df7bcaae160709f87481da7295ae9#9de420faa20df7bcaae160709f87481da7295ae9"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
 dependencies = [
  "aead",
  "aws-lc-rs",
@@ -610,8 +610,8 @@ dependencies = [
 
 [[package]]
 name = "chimera-dns"
-version = "0.32.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=9de420faa20df7bcaae160709f87481da7295ae9#9de420faa20df7bcaae160709f87481da7295ae9"
+version = "0.32.2"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
 dependencies = [
  "async-trait",
  "futures",
@@ -727,10 +727,11 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "clash-lib"
-version = "0.32.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=9de420faa20df7bcaae160709f87481da7295ae9#9de420faa20df7bcaae160709f87481da7295ae9"
+version = "0.32.2"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
 dependencies = [
  "anyhow",
+ "arc-swap",
  "async-recursion",
  "async-trait",
  "aws-lc-rs",
@@ -760,6 +761,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "indexmap",
  "ip_network_table-deps-treebitmap",
  "ipnet",
  "libc",
@@ -2090,9 +2092,9 @@ checksum = "964de6e86d545b246d84badc0fef527924ace5134f30641c203ef52ba83f58d5"
 
 [[package]]
 name = "indexmap"
-version = "2.14.0"
+version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9"
+checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown",
@@ -3862,7 +3864,7 @@ dependencies = [
 [[package]]
 name = "sock2proc"
 version = "0.4.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=9de420faa20df7bcaae160709f87481da7295ae9#9de420faa20df7bcaae160709f87481da7295ae9"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
 dependencies = [
  "libc",
  "netlink-packet-core 0.9.0",
@@ -4893,8 +4895,8 @@ dependencies = [
 
 [[package]]
 name = "watfaq-netstack"
-version = "0.32.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=9de420faa20df7bcaae160709f87481da7295ae9#9de420faa20df7bcaae160709f87481da7295ae9"
+version = "0.32.2"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
 dependencies = [
  "bytes",
  "etherparse",

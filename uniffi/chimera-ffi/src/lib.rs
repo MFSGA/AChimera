@@ -260,21 +260,24 @@ mod tests {
     }
 
     #[test]
-    fn import_and_startup_reject_unsupported_routing_and_conflicting_dns_settings() {
+    fn import_and_startup_reject_unsupported_tun_and_dns_settings() {
         let path = unique_temp_path("network-policy.yaml");
         for (settings, field) in [
             (
                 "tun: {enable: true, strict-route: true}",
                 "tun.strict-route",
             ),
+            ("tun: {stack: mixed}", "tun.stack"),
+            ("dns: {prefer-h3: false}", "dns.prefer-h3"),
+            (
+                "dns: {fake-ip-filter: ['geosite:cn']}",
+                "dns.fake-ip-filter",
+            ),
             (
                 "dns: {default-nameserver: ['1.1.1.1#proxy=PROXY']}",
                 "dns.default-nameserver",
             ),
-            (
-                "dns: {nameserver-policy: {'+.example.com': 1.1.1.1, 'example.com': 9.9.9.9}}",
-                "nameserver-policy has duplicate domain selector",
-            ),
+            ("dns: {respect-rules: true}", "dns.proxy-server-nameserver"),
         ] {
             let profile = format!("mixed-port: 7890\nproxies: []\nrules: []\n{settings}\n");
             fs::write(&path, &profile).unwrap();
@@ -286,6 +289,43 @@ mod tests {
             assert!(startup.contains(field), "{startup}");
             assert_eq!(fs::read_to_string(&path).unwrap(), profile);
         }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn import_and_startup_preserve_overlapping_dns_policy_order() {
+        let path = unique_temp_path("dns-policy.yaml");
+        for (first, second) in [
+            ("+.example.com", "example.com"),
+            ("example.com", "+.example.com"),
+        ] {
+            let profile = format!(
+                "dns:\n  nameserver-policy:\n    '{first}': 1.1.1.1\n    '{second}': 9.9.9.9\n"
+            );
+            fs::write(&path, &profile).unwrap();
+            verify_config(path.to_string_lossy().into_owned()).unwrap();
+            let (config, _) = load_runtime_config(&path, &profile_override()).unwrap();
+            let selectors = config.dns.nameserver_policy.keys().map(String::as_str);
+            assert!(selectors.eq([first, second]));
+            assert_eq!(fs::read_to_string(&path).unwrap(), profile);
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn import_and_startup_accept_doh3_listener_config() {
+        let path = unique_temp_path("doh3-listener.yaml");
+        fs::write(
+            &path,
+            "dns:\n  listen:\n    doh3: {addr: '127.0.0.1:8443', ca-cert: server.crt, ca-key: server.key}\n",
+        )
+        .unwrap();
+        verify_config(path.to_string_lossy().into_owned()).unwrap();
+        let (config, _) = load_runtime_config(&path, &profile_override()).unwrap();
+        assert_eq!(
+            config.dns.listen.doh3.unwrap().addr.to_string(),
+            "127.0.0.1:8443"
+        );
         fs::remove_file(path).unwrap();
     }
 

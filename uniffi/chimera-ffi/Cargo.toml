@@ -45,8 +45,8 @@ mimalloc = { version = "0.1", default-features = false, optional = true }
 
 [dependencies.clash-lib]
 package = "clash-lib"
-# Chimera_Client release v0.32.0
-rev = "9de420faa20df7bcaae160709f87481da7295ae9"
+# Chimera_Client release v0.32.2
+rev = "39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
 git = "https://github.com/MFSGA/Chimera_Client.git"
 # Keep the Android runtime feature surface explicit so upstream default changes
 # cannot silently add or remove protocols and listeners.
@@ -54,6 +54,7 @@ features = [
     "zero_copy",
     "tls",
     "aws-lc-rs",
+    "dns-doh3-aws-lc-rs",
     "tun",
     "port",
     "reality",

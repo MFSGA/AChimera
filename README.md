@@ -12,13 +12,18 @@ AChimera 提供 Watfaq（Compose）和 MetaCubeX 风格两套可切换界面；�
 
 我们承诺将 **Mihomo 配置兼容**作为持续对齐目标：逐步对齐配置解析与运行行为，并针对支持范围补充验证。这里承诺的是持续缩小与 Mihomo 的兼容差距，不代表当前版本已能不加修改地运行所有 Mihomo 配置。实际支持范围由本项目锁定的上游版本、显式启用的核心 feature、本地[运行时校验](uniffi/chimera-ffi/src/runtime_config.rs)及 Android 集成共同决定。
 
-当前核心锁定于 [Chimera_Client v0.32.0](https://github.com/MFSGA/Chimera_Client/releases/tag/v0.32.0)，对应完整修订 [`9de420f`](https://github.com/MFSGA/Chimera_Client/tree/9de420faa20df7bcaae160709f87481da7295ae9)。下表依据该修订的 [`clash-lib` 配置类型](https://github.com/MFSGA/Chimera_Client/blob/9de420faa20df7bcaae160709f87481da7295ae9/clash-lib/src/config/internal/proxy.rs)、[协议转换实现](https://github.com/MFSGA/Chimera_Client/blob/9de420faa20df7bcaae160709f87481da7295ae9/clash-lib/src/proxy/converters/mod.rs)及本项目[显式启用的 features](uniffi/chimera-ffi/Cargo.toml)整理；它描述的是当前配置与运行实现范围，不是上游能力全集。
+当前核心锁定于 [Chimera_Client v0.32.2](https://github.com/MFSGA/Chimera_Client/releases/tag/v0.32.2)，对应完整修订 [`39e41f0`](https://github.com/MFSGA/Chimera_Client/tree/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd)。下表依据该修订的 [`clash-lib` 配置类型](https://github.com/MFSGA/Chimera_Client/blob/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd/clash-lib/src/config/internal/proxy.rs)、[协议转换实现](https://github.com/MFSGA/Chimera_Client/blob/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd/clash-lib/src/proxy/converters/mod.rs)及本项目[显式启用的 features](uniffi/chimera-ffi/Cargo.toml)整理；它描述的是当前配置与运行实现范围，不是上游能力全集。
 
-**升级提示**　v0.32.0 在导入配置和启动核心时都会校验以下设置，应用不会自动改写原配置。
+**从 v0.32.0 升级到 v0.32.2**　应用保留原配置文件。导入或启动失败时，请先检查以下设置。
 
 - 核心尚未实现严格路由，会拒绝 `tun.strict-route: true`。依赖此保护的用户请先确认配置兼容性。
 - `dns.default-nameserver` 的引导服务器须使用 IP 地址，不能通过代理或 DHCP 引导。
-- `dns.nameserver-policy` 支持用逗号分组。核心会拒绝规范化后重复或冲突的域名规则，例如同时配置 `+.example.com` 和 `example.com`。
+- 新版会拒绝未实现的 `tun.stack`、`tun.auto-detect-interface` 和 `dns.prefer-h3` 等字段，即使开关设为 `false` 也会报错。请先确认不依赖这些功能，再从配置中移除相应字段。
+- 开启 `dns.respect-rules` 时，必须提供非空的 `dns.proxy-server-nameserver`。
+- `dns.fake-ip-filter` 只接受域名模式。即使未启用 Fake-IP，`geosite:cn`、`rule-set:` 等规则写法也会导致校验失败。
+- `dns.nameserver-policy` 支持用逗号分组。新版按 YAML 声明顺序处理重叠规则。例如，先写 `+.example.com` 再写 `example.com` 时，后者决定 `example.com` 的 DNS，子域名仍使用前者。
+
+启动时，核心会根据 Android 端的设置再次校验配置。同时开启系统流量路由（TUN）和 Fake-IP 时，`dns.proxy-server-nameserver` 不能通过代理或 DHCP 引导，也不能启用 `experimental.proxy-resolve-local`。因此，导入成功的配置也可能在启动时被拒绝。
 
 如果配置了 `dns.proxy-server-nameserver`，启动时其中任一 DNS 客户端初始化失败都会阻止核心启动。导入时的静态校验无法验证这一步。
 
@@ -106,7 +111,7 @@ cargo install just --locked
 cargo deny --config uniffi/deny.toml --manifest-path uniffi/Cargo.toml check advisories licenses sources
 ```
 
-`clash-lib` 0.32.0 仍依赖已停止维护的 `chrono`。当前[审计配置](uniffi/deny.toml)为这条[停维公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)记录了临时例外。每次升级核心时复查，待核心移除该依赖或出现修复版本时删除此例外。
+`clash-lib` 0.32.2 仍依赖已停止维护的 `chrono`。当前[审计配置](uniffi/deny.toml)为这条[停维公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)记录了临时例外。每次升级核心时复查，待核心移除该依赖或出现修复版本时删除此例外。
 
 运行 Kotlin / Android 质量检查：
 
