@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +87,7 @@ fun HomeScreen(
     onConnectionsClick: () -> Unit = {},
     onSwitchUi: (() -> Unit)? = null,
 ) {
+    LaunchedEffect(viewModel) { viewModel.observeHome() }
     val context = LocalContext.current
     val vpnPermissionDeniedMessage = stringResource(R.string.service_vpn_permission_denied)
     val globalVpnActionInProgress by VpnUiActionGate.vpnActionInProgress.collectAsState()

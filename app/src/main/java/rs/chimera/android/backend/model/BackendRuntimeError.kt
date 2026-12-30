@@ -9,4 +9,5 @@ enum class BackendRuntimeErrorSource {
 data class BackendRuntimeError(
     val source: BackendRuntimeErrorSource,
     val message: String,
+    val fromPolling: Boolean = false,
 )

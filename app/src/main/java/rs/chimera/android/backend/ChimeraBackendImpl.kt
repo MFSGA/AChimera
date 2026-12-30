@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import rs.chimera.android.Global
@@ -43,7 +44,6 @@ import rs.chimera.android.backend.model.ServiceState
 import rs.chimera.android.backend.model.SettingsApplyEffect
 import rs.chimera.android.backend.model.SettingsPatch
 import rs.chimera.android.backend.model.StartVpnResult
-import rs.chimera.android.backend.model.TrafficSnapshot
 import rs.chimera.android.backend.model.VpnSystemStatus
 import rs.chimera.android.ffi.ChimeraFfi
 import rs.chimera.android.service.VpnDesiredStateRuntimeState
@@ -160,7 +160,7 @@ class ChimeraBackendImpl(
         notRunningMessage = {
             context.getString(rs.chimera.android.R.string.panel_not_running_message)
         },
-        recordRuntimeError = ::recordRuntimeError,
+        recordRuntimeError = { source, prefix, error -> recordRuntimeError(source, prefix, error) },
         clearRuntimeError = ::clearRuntimeError,
     )
     private val sessionProxyModeCoordinator = SessionProxyModeCoordinator(
@@ -175,10 +175,14 @@ class ChimeraBackendImpl(
         fetchTraffic = controllerOperations::fetchTraffic,
         fetchMemory = controllerOperations::fetchMemory,
         fetchProxyGroups = controllerOperations::fetchProxyGroups,
-        recordError = ::recordRuntimeError,
+        recordError = { source, prefix, error -> recordRuntimeError(source, prefix, error, fromPolling = true) },
+        clearPollingError = { source ->
+            _runtimeError.update { it?.takeUnless { error -> error.fromPolling && error.source == source } }
+        },
         clearError = ::clearRuntimeError,
     )
     override val traffic = runtimeTelemetry.traffic
+    override val notificationTraffic = runtimeTelemetry.notificationTraffic
     override val memoryInfo = runtimeTelemetry.memoryInfo
     override val proxyGroups = runtimeTelemetry.proxyGroups
 
@@ -188,9 +192,7 @@ class ChimeraBackendImpl(
         serviceError = serviceError,
         vpnSystemStatus = vpnSystemStatus,
         activeProfile = activeProfile,
-        traffic = traffic,
-        memoryInfo = memoryInfo,
-        proxyGroups = proxyGroups,
+        telemetry = runtimeTelemetry,
         runtimeError = runtimeError,
     )
 
@@ -692,9 +694,6 @@ class ChimeraBackendImpl(
     override suspend fun testProxyDelay(proxyName: String): String =
         controllerOperations.testProxyDelay(proxyName)
 
-    override suspend fun fetchTrafficSnapshot(): TrafficSnapshot =
-        controllerOperations.fetchTraffic()
-
     override suspend fun listConnections(): ConnectionsSnapshot =
         controllerOperations.listConnections()
 
@@ -783,18 +782,17 @@ class ChimeraBackendImpl(
         source: BackendRuntimeErrorSource,
         prefix: String,
         error: Throwable,
+        fromPolling: Boolean = false,
     ) {
         val detail = error.toUserVisibleMessage(
             Global.application,
             rs.chimera.android.R.string.profile_unknown_error,
         )
-        _runtimeError.value = BackendRuntimeError(source, "$prefix: $detail")
+        _runtimeError.value = BackendRuntimeError(source, "$prefix: $detail", fromPolling)
     }
 
     private fun clearRuntimeError(source: BackendRuntimeErrorSource) {
-        if (_runtimeError.value?.source == source) {
-            _runtimeError.value = null
-        }
+        _runtimeError.update { it?.takeUnless { error -> error.source == source } }
     }
 
     private fun refreshActiveProfile() {

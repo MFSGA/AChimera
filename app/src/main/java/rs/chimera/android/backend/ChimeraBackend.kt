@@ -7,6 +7,7 @@ import rs.chimera.android.backend.model.ProxyMode
 import rs.chimera.android.settings.RuntimeSettings
 
 import android.net.Uri
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import rs.chimera.android.backend.model.BackendRuntimeError
 import rs.chimera.android.backend.model.ConnectionsSnapshot
@@ -41,6 +42,7 @@ interface ChimeraBackend {
     val vpnSystemStatus: StateFlow<VpnSystemStatus>
     val activeProfile: StateFlow<ProfileSummary?>
     val traffic: StateFlow<TrafficSnapshot>
+    val notificationTraffic: Flow<TrafficSnapshot>
     val memoryInfo: StateFlow<MemoryInfo>
     val proxyGroups: StateFlow<List<ProxyGroupSnapshot>>
     val proxyModeOverride: StateFlow<ProxyMode?>
@@ -96,7 +98,6 @@ interface ChimeraBackend {
     suspend fun setMode(mode: ProxyMode?)
     suspend fun resetNetwork()
     suspend fun testProxyDelay(proxyName: String): String
-    suspend fun fetchTrafficSnapshot(): TrafficSnapshot
     suspend fun listConnections(): ConnectionsSnapshot
     suspend fun closeConnection(id: String)
     suspend fun closeAllConnections()

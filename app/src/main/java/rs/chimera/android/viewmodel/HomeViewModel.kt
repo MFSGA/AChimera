@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -98,25 +99,6 @@ class HomeViewModel(
             }
         }
         viewModelScope.launch {
-            backend.proxyGroups.collectLatest(::applyProxyGroups)
-        }
-        viewModelScope.launch {
-            backend.memoryInfo.collectLatest { memory ->
-                memoryUsage = if (memory.inUse == 0L && memory.osLimit == 0L) {
-                    null
-                } else {
-                    memory
-                }
-            }
-        }
-        viewModelScope.launch {
-            backend.traffic.collectLatest { traffic ->
-                connectionCount = traffic.connectionCount
-                totalDownload = traffic.downloadTotal
-                totalUpload = traffic.uploadTotal
-            }
-        }
-        viewModelScope.launch {
             combine(backend.runtimeStatus, backend.runtimeError) { status, runtimeError ->
                 HomeErrorPolicy.resolve(status.error, runtimeError)
             }.collectLatest { error ->
@@ -125,12 +107,31 @@ class HomeViewModel(
         }
     }
 
-    fun fetchProxies() {
-        viewModelScope.launch { refreshProxies() }
+    suspend fun observePanel() {
+        backend.proxyGroups.collectLatest(::applyProxyGroups)
     }
 
-    fun fetchMode() {
-        currentMode = backend.proxyGroups.value.firstOrNull()?.mode ?: ProxyMode.RULE
+    suspend fun observeHome() = coroutineScope {
+        launch {
+            backend.memoryInfo.collectLatest { memory ->
+                memoryUsage = if (memory.inUse == 0L && memory.osLimit == 0L) {
+                    null
+                } else {
+                    memory
+                }
+            }
+        }
+        launch {
+            backend.traffic.collectLatest { traffic ->
+                connectionCount = traffic.connectionCount
+                totalDownload = traffic.downloadTotal
+                totalUpload = traffic.uploadTotal
+            }
+        }
+    }
+
+    fun fetchProxies() {
+        viewModelScope.launch { refreshProxies() }
     }
 
     fun switchMode(mode: ProxyMode) {

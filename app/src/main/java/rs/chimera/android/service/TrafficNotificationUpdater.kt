@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -37,9 +36,9 @@ internal class TrafficNotificationUpdater(
                 if (!interactive) return@collectLatest
 
                 val rateTracker = TrafficNotificationRateTracker()
-                while (backend.serviceState.value == ServiceState.RUNNING) {
+                backend.notificationTraffic.collect { snapshot ->
+                    if (backend.serviceState.value != ServiceState.RUNNING) return@collect
                     try {
-                        val snapshot = backend.fetchTrafficSnapshot()
                         val rates = rateTracker.record(snapshot, SystemClock.elapsedRealtime())
                         NotificationHelper.notifyRunning(applicationContext, snapshot, rates)
                     } catch (cancellation: CancellationException) {
@@ -47,7 +46,6 @@ internal class TrafficNotificationUpdater(
                     } catch (_: Exception) {
                         // Traffic is optional notification content; keep the last valid status.
                     }
-                    delay(TRAFFIC_NOTIFICATION_INTERVAL_MILLIS)
                 }
             }
         }
@@ -77,8 +75,4 @@ internal class TrafficNotificationUpdater(
         trySend(powerManager?.isInteractive ?: true)
         awaitClose { context.unregisterReceiver(receiver) }
     }.distinctUntilChanged()
-
-    private companion object {
-        const val TRAFFIC_NOTIFICATION_INTERVAL_MILLIS = 1_000L
-    }
 }

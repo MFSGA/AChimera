@@ -74,15 +74,9 @@ fun PanelScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(),
 ) {
+    LaunchedEffect(viewModel) { viewModel.observePanel() }
     val groups = remember(viewModel.proxies) {
         viewModel.proxies.filter { it.proxies.isNotEmpty() }
-    }
-
-    LaunchedEffect(viewModel.isVpnRunning) {
-        if (viewModel.isVpnRunning && viewModel.proxies.isEmpty()) {
-            viewModel.fetchMode()
-            viewModel.fetchProxies()
-        }
     }
 
     val proxyTypes = remember(viewModel.proxies) {
