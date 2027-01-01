@@ -91,19 +91,21 @@ pub(crate) async fn download_file_with_progress_and_limits(
     let user_agent = user_agent.unwrap_or_else(|| "chimera-android/0.1.0".to_string());
     let mut client_builder = reqwest::Client::builder()
         .user_agent(user_agent)
+        // Redirects may cross origins. Never send the previous subscription URL as Referer.
+        .referer(false)
         .connect_timeout(limits.connect_timeout)
         .timeout(limits.total_timeout)
         .redirect(Policy::limited(limits.max_redirects));
 
     if let Some(proxy_url) = proxy_url.filter(|it| !it.trim().is_empty()) {
         let proxy = reqwest::Proxy::all(&proxy_url)
-            .map_err(|error| request_error("invalid proxy url", error))?;
+            .map_err(|error| request_error("invalid proxy url", error.without_url()))?;
         client_builder = client_builder.proxy(proxy);
     }
 
     let client = client_builder
         .build()
-        .map_err(|error| request_error("failed to build http client", error))?;
+        .map_err(|error| request_error("failed to build http client", error.without_url()))?;
 
     let response = client
         .get(&url)
@@ -147,7 +149,8 @@ pub(crate) async fn download_file_with_progress_and_limits(
     let mut buffer = Vec::with_capacity(total_size as usize);
 
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| request_error("failed to read response chunk", error))?;
+        let chunk = chunk
+            .map_err(|error| request_error("failed to read response chunk", error.without_url()))?;
         let next_downloaded = downloaded.saturating_add(chunk.len() as u64);
         if next_downloaded > limits.max_bytes {
             return Err(download_size_error(limits.max_bytes));
@@ -222,7 +225,8 @@ fn download_request_error(error: reqwest::Error, limits: DownloadLimits) -> Chim
             limits.max_redirects
         )
     } else {
-        format!("failed to send request: {error}")
+        // Both the original URL and redirect targets may contain subscription credentials.
+        format!("failed to send request: {}", error.without_url())
     };
     ChimeraError::Runtime { details }
 }

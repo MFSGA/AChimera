@@ -11,6 +11,36 @@ use std::{
 use crate::util::{DownloadLimits, download_file_with_progress_and_limits};
 
 #[test]
+fn failed_download_does_not_expose_subscription_credentials() {
+    let (url, server) = spawn_server(2, |request, _| {
+        if request == 0 {
+            redirect_response("/sub/private-path?token=private-query")
+        } else {
+            "Invalid HTTP response\r\n\r\n".to_string()
+        }
+    });
+    let output = unique_temp_path("redacted.yaml");
+    let error = runtime()
+        .block_on(download_file_with_progress_and_limits(
+            format!("{url}?key=private-key"),
+            output.to_string_lossy().into_owned(),
+            None,
+            None,
+            None,
+            test_limits(Duration::from_secs(2), 2),
+        ))
+        .err()
+        .expect("invalid response must fail");
+
+    let message = error.to_string();
+    assert!(message.starts_with("failed to send request"));
+    assert_eq!(2, server.join().unwrap());
+    assert!(!message.contains("private-"));
+    assert!(!message.contains("127.0.0.1"));
+    assert!(!output.exists());
+}
+
+#[test]
 fn download_follows_redirects_within_limit() {
     let (url, server) = spawn_server(2, |request_index, _path| {
         if request_index == 0 {
@@ -251,7 +281,14 @@ fn read_request_path(stream: &mut TcpStream) -> String {
         }
         request.extend_from_slice(&buffer[..read]);
     }
-    String::from_utf8_lossy(&request)
+    let request = String::from_utf8_lossy(&request);
+    assert!(
+        !request.lines().any(|line| line
+            .split_once(':')
+            .is_some_and(|(name, _)| name.eq_ignore_ascii_case("referer"))),
+        "redirect must not forward the subscription URL"
+    );
+    request
         .lines()
         .next()
         .and_then(|line| line.split_whitespace().nth(1))
