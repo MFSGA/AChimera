@@ -10,7 +10,7 @@ all-features = false
 
 [advisories]
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "Temporary exception for the unmaintained chrono dependency required by clash-lib 0.32.2. No patched release exists. Review on every Chimera_Client upgrade and remove when the core drops chrono or a fixed release is available." },
+    { id = "RUSTSEC-2026-0543", reason = "Temporary exception for the unmaintained chrono dependency required by clash-lib 0.34.0. No patched release exists. Review on every Chimera_Client upgrade and remove when the core drops chrono or a fixed release is available." },
     { id = "RUSTSEC-2026-0374", reason = "basic-toml 0.1.10 is pulled transitively by Askama in the currently locked UniFFI 0.31.1 bindgen dependency chain; this is an INFO unmaintained advisory with no safe upgrade available; remove this exception when upstream drops basic-toml" },
     { id = "RUSTSEC-2024-0436", reason = "paste is an unmaintained transitive dependency in target-specific netlink code and has no safe upgrade; remove when tun-rs/netlink upstream replaces it" },
     { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile is transitive through the pinned chimera-dns/clash-lib revision and has no safe upgrade; remove when upstream migrates to rustls-pki-types" },
@@ -52,6 +52,6 @@ unknown-git = "deny"
 allow-git = [
     "https://github.com/element-hq/async-compat",
     "https://github.com/MFSGA/Chimera_Client.git",
-    # Chimera_Client v0.32.2 pins this fork for the ShadowTLS ClientHello callback.
+    # Chimera_Client v0.34.0 pins this fork for the ShadowTLS ClientHello callback.
     "https://github.com/oxi-proxy/rustls.git",
 ]

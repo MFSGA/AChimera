@@ -448,7 +448,7 @@ dependencies = [
 [[package]]
 name = "boring-noise"
 version = "0.4.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
 dependencies = [
  "aead",
  "aws-lc-rs",
@@ -610,8 +610,8 @@ dependencies = [
 
 [[package]]
 name = "chimera-dns"
-version = "0.32.2"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
+version = "0.34.0"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
 dependencies = [
  "async-trait",
  "futures",
@@ -659,6 +659,43 @@ dependencies = [
  "uniffi",
  "urlencoding",
  "yaml_serde",
+]
+
+[[package]]
+name = "chimera-hysteria2-core"
+version = "0.34.0"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "futures",
+ "h3",
+ "h3-quinn",
+ "http",
+ "quinn",
+ "quinn-proto",
+ "rand 0.10.3",
+ "rustls 0.23.49",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "chimera-reality-core"
+version = "0.34.0"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "bytes",
+ "log",
+ "rand 0.10.3",
+ "subtle",
+ "tokio",
+ "tracing",
+ "uuid",
+ "x509-parser",
 ]
 
 [[package]]
@@ -727,11 +764,12 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
 name = "clash-lib"
-version = "0.32.2"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
+version = "0.34.0"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
 dependencies = [
  "anyhow",
  "arc-swap",
+ "arrayvec",
  "async-recursion",
  "async-trait",
  "aws-lc-rs",
@@ -743,6 +781,8 @@ dependencies = [
  "byteorder",
  "bytes",
  "chimera-dns",
+ "chimera-hysteria2-core",
+ "chimera-reality-core",
  "chrono",
  "dhcproto",
  "digest 0.11.3",
@@ -751,6 +791,7 @@ dependencies = [
  "erased-serde",
  "filetime",
  "futures",
+ "h2",
  "h3",
  "h3-quinn",
  "hickory-net",
@@ -2579,9 +2620,9 @@ dependencies = [
 
 [[package]]
 name = "netlink-packet-route"
-version = "0.33.0"
+version = "0.34.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59d48ffc8b73a506e1ff0878528c72668f2bfbc3d875b6be890a96be5d0d5576"
+checksum = "d3c407d8e95c0128ee5729728482a369f3ba9a0d9ba8335c20949a8d8989cf6b"
 dependencies = [
  "bitflags 2.11.1",
  "libc",
@@ -2605,9 +2646,9 @@ dependencies = [
 
 [[package]]
 name = "netlink-proto"
-version = "0.13.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97e03ae6247c6cdb499e8f14e98c72b83954d85822b687056e3a21150b438f2b"
+checksum = "deb648c817503ada468a15b8fb7a37d2061079dc0905f2c6552392850279dd85"
 dependencies = [
  "bytes",
  "futures-channel",
@@ -2615,7 +2656,6 @@ dependencies = [
  "log",
  "netlink-packet-core 0.9.0",
  "netlink-sys 0.9.0",
- "thiserror",
 ]
 
 [[package]]
@@ -3393,19 +3433,18 @@ dependencies = [
 
 [[package]]
 name = "rtnetlink"
-version = "0.23.0"
+version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90f60a3ee149005c5819e03e3d73ba4a470bc18b52b0c8422cfe1bea2cae63c6"
+checksum = "3ebb223efd6a02c17e119412e8a06640abead288a44256e642377e1c09d2134c"
 dependencies = [
  "futures-channel",
  "futures-util",
  "log",
  "netlink-packet-core 0.9.0",
- "netlink-packet-route 0.33.0",
+ "netlink-packet-route 0.34.0",
  "netlink-proto",
  "netlink-sys 0.9.0",
- "nix 0.30.1",
- "thiserror",
+ "nix 0.31.3",
  "tokio",
 ]
 
@@ -3864,7 +3903,7 @@ dependencies = [
 [[package]]
 name = "sock2proc"
 version = "0.4.0"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
 dependencies = [
  "libc",
  "netlink-packet-core 0.9.0",
@@ -4895,8 +4934,8 @@ dependencies = [
 
 [[package]]
 name = "watfaq-netstack"
-version = "0.32.2"
-source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd#39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd"
+version = "0.34.0"
+source = "git+https://github.com/MFSGA/Chimera_Client.git?rev=e24be08af2ad532d63af73c61af06e2e2e4d0d3d#e24be08af2ad532d63af73c61af06e2e2e4d0d3d"
 dependencies = [
  "bytes",
  "etherparse",
