@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.core.content.ContextCompat
 import rs.chimera.android.theme.ChimeraTheme
+import rs.chimera.android.theme.ChimeraSystemBars
 import rs.chimera.android.ui.metacubex.activity.MetaMainActivity
 import rs.chimera.android.ui.navigation.DefaultAppUiRouter
 import rs.chimera.android.ui.onboarding.FirstRunOnboardingStore
@@ -61,6 +62,7 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             ChimeraTheme {
+                ChimeraSystemBars()
                 Surface(color = MaterialTheme.colorScheme.background) {
                     WatfaqAppRoot(
                         onOpenOnboarding = {

@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
@@ -64,6 +65,8 @@ import rs.chimera.android.ui.components.TextInfoDialog
 import rs.chimera.android.ui.navigation.VpnUiActionGate
 import rs.chimera.android.viewmodel.HomeViewModel
 import rs.chimera.android.backend.model.MemoryInfo
+import rs.chimera.android.backend.model.ProfileSubscriptionUsage
+import rs.chimera.android.viewmodel.subscriptionUsage
 
 @Destination<RootGraph>(start = true)
 @Composable
@@ -85,6 +88,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = viewModel(),
     onConnectionsClick: () -> Unit = {},
+    onProfilesClick: (() -> Unit)? = null,
     onSwitchUi: (() -> Unit)? = null,
 ) {
     LaunchedEffect(viewModel) { viewModel.observeHome() }
@@ -202,6 +206,8 @@ fun HomeScreen(
         val download = viewModel.totalDownload
         val upload = viewModel.totalUpload
         val isVpnRunning = viewModel.isVpnRunning
+        val vpnStatus by viewModel.vpnSystemStatus.collectAsStateWithLifecycle()
+        val activeProfile by viewModel.activeProfile.collectAsStateWithLifecycle()
         val errorMessage = viewModel.errorMessage
 
         OverviewTab(
@@ -210,6 +216,9 @@ fun HomeScreen(
             download = download,
             upload = upload,
             isVpnRunning = isVpnRunning,
+            connection = viewModel.serviceState.homeConnection(vpnStatus),
+            subscription = activeProfile?.subscriptionUsage(),
+            onProfilesClick = onProfilesClick,
             vpnActionEnabled = vpnActionEnabled,
             errorMessage = errorMessage,
             onDismissError = viewModel::clearError,
@@ -231,6 +240,7 @@ fun HomeScreen(
 @Composable
 private fun HomeHeroCard(
     isVpnRunning: Boolean,
+    connection: HomeConnectionPresentation,
     actionEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -251,7 +261,7 @@ private fun HomeHeroCard(
             ),
         )
     }
-    val foreground = Color.White
+    val foreground = if (isVpnRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -283,7 +293,8 @@ private fun HomeHeroCard(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 StatusPill(
-                    label = stringResource(R.string.stat_vpn),
+                    label = stringResource(connection.label),
+                    foreground = foreground,
                     active = isVpnRunning,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -294,13 +305,9 @@ private fun HomeHeroCard(
                         color = foreground,
                     )
                     Text(
-                        text = if (isVpnRunning) {
-                            stringResource(R.string.stat_vpn_hint_stop)
-                        } else {
-                            stringResource(R.string.stat_vpn_hint_start)
-                        },
+                        text = stringResource(connection.hint),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = foreground.copy(alpha = 0.82f),
+                        color = foreground,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -311,11 +318,7 @@ private fun HomeHeroCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (isVpnRunning) {
-                            stringResource(R.string.stat_vpn_running)
-                        } else {
-                            stringResource(R.string.stat_vpn_stopped)
-                        },
+                        text = stringResource(connection.status),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = foreground,
@@ -342,12 +345,13 @@ private fun HomeHeroCard(
 @Composable
 private fun StatusPill(
     label: String,
+    foreground: Color,
     active: Boolean,
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = Color.White.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        color = foreground.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, foreground.copy(alpha = 0.18f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -358,14 +362,14 @@ private fun StatusPill(
                 modifier = Modifier
                     .size(8.dp)
                     .background(
-                        color = if (active) Color(0xFFB9FFDA) else Color(0xFFFFD4C7),
+                        color = if (active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.errorContainer,
                         shape = CircleShape,
                     ),
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
+                color = foreground,
             )
         }
     }
@@ -378,6 +382,9 @@ private fun OverviewTab(
     download: Long,
     upload: Long,
     isVpnRunning: Boolean,
+    connection: HomeConnectionPresentation,
+    subscription: ProfileSubscriptionUsage?,
+    onProfilesClick: (() -> Unit)?,
     vpnActionEnabled: Boolean,
     errorMessage: String?,
     onVpnToggle: () -> Unit,
@@ -393,6 +400,7 @@ private fun OverviewTab(
         item(key = "hero") {
             HomeHeroCard(
                 isVpnRunning = isVpnRunning,
+                connection = connection,
                 actionEnabled = vpnActionEnabled,
                 onClick = onVpnToggle,
             )
@@ -434,6 +442,18 @@ private fun OverviewTab(
             }
         }
 
+        if (subscription != null) {
+            item(key = "subscription") {
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    SubscriptionUsageBlock(
+                        usage = subscription,
+                        onProfilesClick = onProfilesClick,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
+
         item(key = "quick-stats") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -442,9 +462,12 @@ private fun OverviewTab(
                 StatsCard(
                     title = stringResource(R.string.stat_memory),
                     value = memory?.let { formatSize(it.inUse) } ?: stringResource(R.string.not_available),
-                    subtitle = memory?.let {
-                        stringResource(R.string.stat_memory_limit, formatSize(it.osLimit))
-                    } ?: stringResource(R.string.refreshing),
+                    subtitle = when {
+                        !isVpnRunning -> ""
+                        memory == null -> stringResource(R.string.refreshing)
+                        memory.osLimit <= 0L -> stringResource(R.string.stat_memory_limit_unknown)
+                        else -> stringResource(R.string.stat_memory_limit, formatSize(memory.osLimit))
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 StatsCard(

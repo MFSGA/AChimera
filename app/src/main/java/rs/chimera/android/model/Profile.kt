@@ -1,6 +1,7 @@
 package rs.chimera.android.model
 
 import org.json.JSONObject
+import rs.chimera.android.backend.model.ProfileSubscriptionUsage
 import rs.chimera.android.backend.model.ProfileUpdateInterval
 import java.util.UUID
 
@@ -27,6 +28,7 @@ data class Profile(
     val nextAutoUpdateAt: Long? = null,
     val lastAutoUpdateError: String? = null,
     val autoUpdateIntervalMillis: Long = ProfileUpdateInterval.DEFAULT_MILLIS,
+    val subscriptionUsage: ProfileSubscriptionUsage? = null,
 ) {
     constructor(jsonObject: JSONObject) : this(
         id = jsonObject.getString("id"),

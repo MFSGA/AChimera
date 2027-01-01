@@ -42,6 +42,7 @@ import rs.chimera.android.ui.ProfileAutoUpdateStatus
 import rs.chimera.android.ui.ProfileKindBadge
 import rs.chimera.android.ui.format
 import rs.chimera.android.ui.profileDetailsText
+import rs.chimera.android.ui.SubscriptionUsageBlock
 import rs.chimera.android.ui.resolveProfileAutoUpdatePresentation
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -264,6 +265,10 @@ internal fun ProfileCard(
                         )
                     }
                 }
+            }
+
+            profile.subscriptionUsage?.let { usage ->
+                SubscriptionUsageBlock(usage)
             }
 
             Row(

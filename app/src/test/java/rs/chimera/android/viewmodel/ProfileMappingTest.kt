@@ -1,6 +1,7 @@
 package rs.chimera.android.viewmodel
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import rs.chimera.android.backend.model.ProfileSummary
@@ -21,20 +22,39 @@ class ProfileMappingTest {
                 isRemote = true,
                 lastUpdated = 1234L,
                 fileSize = 5678L,
+                subscriptionUploadBytes = 0L,
+                subscriptionDownloadBytes = 89L,
+                subscriptionTotalBytes = 100L,
+                subscriptionExpiresAtMillis = 2000L,
                 url = "https://example.com/profile.yaml",
                 autoUpdate = true,
                 userAgent = "AChimera-Test",
                 proxyUrl = "http://127.0.0.1:7890",
-            ).toProfile()
+            )
+        val usage = profile.toProfile().subscriptionUsage
+        assertEquals(0L, usage?.uploadBytes)
+        assertEquals(89L, usage?.downloadBytes)
+        assertEquals(100L, usage?.totalBytes)
+        assertEquals(2000L, usage?.expiresAtMillis)
+        assertNull(profile.copy(isRemote = false).toProfile().subscriptionUsage)
+        assertNull(
+            profile.copy(
+                subscriptionUploadBytes = null,
+                subscriptionDownloadBytes = -1L,
+                subscriptionTotalBytes = 0L,
+                subscriptionExpiresAtMillis = Long.MAX_VALUE,
+            ).subscriptionUsage(),
+        )
+        val mapped = profile.toProfile()
 
-        assertEquals(ProfileType.REMOTE, profile.type)
-        assertEquals(42L, profile.createdAt)
-        assertTrue(profile.isActive)
-        assertEquals("https://example.com/profile.yaml", profile.url)
-        assertTrue(profile.autoUpdate)
-        assertEquals("AChimera-Test", profile.userAgent)
-        assertEquals("http://127.0.0.1:7890", profile.proxyUrl)
-        assertEquals(1234L, profile.lastUpdated)
-        assertEquals(5678L, profile.fileSize)
+        assertEquals(ProfileType.REMOTE, mapped.type)
+        assertEquals(42L, mapped.createdAt)
+        assertTrue(mapped.isActive)
+        assertEquals("https://example.com/profile.yaml", mapped.url)
+        assertTrue(mapped.autoUpdate)
+        assertEquals("AChimera-Test", mapped.userAgent)
+        assertEquals("http://127.0.0.1:7890", mapped.proxyUrl)
+        assertEquals(1234L, mapped.lastUpdated)
+        assertEquals(5678L, mapped.fileSize)
     }
 }

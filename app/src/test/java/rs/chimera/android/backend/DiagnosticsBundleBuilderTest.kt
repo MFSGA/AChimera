@@ -58,6 +58,7 @@ class DiagnosticsBundleBuilderTest {
         assertTrue(bundle.contains("proxy_group_count=4"))
         assertTrue(bundle.contains("service_active=true"))
         assertTrue(bundle.contains("routes_system_traffic=false"))
+        assertTrue(bundle.contains("system_proxy_applied=false"))
         assertFalse(bundle.contains("private-profile-id"))
         assertFalse(bundle.contains("Alice private subscription"))
         assertFalse(bundle.contains("private.yaml"))

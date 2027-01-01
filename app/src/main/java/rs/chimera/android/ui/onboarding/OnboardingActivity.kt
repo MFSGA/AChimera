@@ -2,14 +2,13 @@ package rs.chimera.android.ui.onboarding
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.WindowCompat
 import rs.chimera.android.MainActivity
 import rs.chimera.android.theme.ChimeraTheme
+import rs.chimera.android.theme.ChimeraSystemBars
 
 class OnboardingActivity : AppCompatActivity() {
     companion object {
@@ -24,16 +23,11 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val lightSystemBars = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK !=
-            Configuration.UI_MODE_NIGHT_YES
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = lightSystemBars
-            isAppearanceLightNavigationBars = lightSystemBars
-        }
         val firstRun = intent.getBooleanExtra(EXTRA_FIRST_RUN, false)
         onboardingViewModel.initialize(firstRun)
         setContent {
             ChimeraTheme {
+                ChimeraSystemBars()
                 OnboardingScreen(
                     viewModel = onboardingViewModel,
                     onFinish = ::finishOnboarding,

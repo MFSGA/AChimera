@@ -11,7 +11,7 @@ fun formatSize(size: Long): String {
         return "0 B"
     }
 
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    val units = arrayOf("B", "KB", "MB", "GB", "TB", "PB", "EB")
     val digitGroups = (log10(size.toDouble()) / log10(1024.0)).toInt()
     return String.format(
         Locale.US,

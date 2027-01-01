@@ -41,11 +41,14 @@ class HomeViewModel(
     private val proxyRefreshMutex = Mutex()
     private val proxyDelaySemaphore = Semaphore(PROXY_DELAY_MAX_CONCURRENCY)
 
-    var isVpnRunning by mutableStateOf(false)
+    val vpnSystemStatus = backend.vpnSystemStatus
+    val activeProfile = backend.activeProfile
+
+    var serviceState by mutableStateOf(backend.serviceState.value)
         private set
 
-    var isVpnTransitioning by mutableStateOf(false)
-        private set
+    val isVpnRunning get() = serviceState == ServiceState.RUNNING
+    val isVpnTransitioning get() = serviceState == ServiceState.STARTING || serviceState == ServiceState.STOPPING
 
     var isVpnActionInProgress by mutableStateOf(false)
         private set
@@ -89,8 +92,7 @@ class HomeViewModel(
     private fun observeBackend() {
         viewModelScope.launch {
             backend.serviceState.collectLatest { state ->
-                isVpnRunning = state == ServiceState.RUNNING
-                isVpnTransitioning = state == ServiceState.STARTING || state == ServiceState.STOPPING
+                serviceState = state
                 if (!isVpnRunning) {
                     proxies = emptyArray()
                     delays.clear()

@@ -1,6 +1,9 @@
 package rs.chimera.android.theme
 
 import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -8,8 +11,25 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import android.graphics.Color as AndroidColor
+
+// Follow Wings v0.7.0's surface-based system bar policy for both Compose entry points.
+@Composable
+internal fun ComponentActivity.ChimeraSystemBars() {
+    val lightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    LaunchedEffect(lightSurface) {
+        val style = if (lightSurface) {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.DKGRAY)
+        } else {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+}
 
 private val DarkColorScheme = darkColorScheme(
     primary = Blue80,

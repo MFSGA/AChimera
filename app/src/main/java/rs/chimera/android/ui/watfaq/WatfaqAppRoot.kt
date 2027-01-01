@@ -93,6 +93,7 @@ fun WatfaqAppRoot(
                             modifier = contentModifier,
                             viewModel = homeViewModel,
                             onConnectionsClick = { showConnectionsScreen = true },
+                            onProfilesClick = { selectedItem = BottomBarItem.Profile },
                             onSwitchUi = onSwitchUi,
                         )
                     }

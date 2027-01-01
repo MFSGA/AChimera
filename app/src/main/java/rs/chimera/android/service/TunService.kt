@@ -38,6 +38,7 @@ import rs.chimera.android.ffi.shutdownClash
 import java.util.concurrent.atomic.AtomicBoolean
 
 class TunService : VpnService(), VpnRuntimeControl {
+    @Volatile
     private var vpnInterface: ParcelFileDescriptor? = null
 
     @Volatile
@@ -109,13 +110,15 @@ class TunService : VpnService(), VpnRuntimeControl {
             val currentServiceState = BackendRuntimeState.serviceState.value
             val serviceActive = currentServiceState == ServiceState.STARTING ||
                 currentServiceState == ServiceState.RUNNING
+            // A repeated start can request a route that has not been established yet.
+            val tunnelActive = vpnInterface != null
             publishVpnSystemStatus(
                 serviceActive = serviceActive,
-                routesSystemTraffic = effectiveSettings.routeSystemTraffic,
+                routesSystemTraffic = tunnelActive,
             )
             val shouldRestoreTunnel = VpnSystemStatusPolicy.shouldRestartForSystemTrafficRouting(
                 serviceActive = serviceActive,
-                tunnelActive = vpnInterface != null,
+                tunnelActive = tunnelActive,
                 shouldRouteSystemTraffic = effectiveSettings.routeSystemTraffic,
             )
             if (shouldRestoreTunnel && lockdownRouteRestartScheduled.compareAndSet(false, true)) {
