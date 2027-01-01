@@ -121,16 +121,22 @@ internal object ProfileAutoUpdatePolicy {
         previousFailures: Int,
         attemptedAt: Long,
         error: Throwable,
+        intervalMillis: Long = UPDATE_INTERVAL_MILLIS,
     ): ProfileAutoUpdateState {
-        val failureCount = (previousFailures + 1).coerceAtLeast(1)
+        val failureCount = previousFailures.coerceIn(0, Int.MAX_VALUE - 1) + 1
         val exponent = (failureCount - 1).coerceAtMost(MAX_BACKOFF_EXPONENT)
-        val delay = (BASE_RETRY_DELAY_MILLIS * (1L shl exponent))
-            .coerceAtMost(MAX_RETRY_DELAY_MILLIS)
+        // As in CMFA ProfileReceiver, a failed refresh must not skip the next normal interval.
+        val delay = minOf(
+            BASE_RETRY_DELAY_MILLIS shl exponent,
+            MAX_RETRY_DELAY_MILLIS,
+            ProfileUpdateInterval.requireValid(intervalMillis),
+        )
         return ProfileAutoUpdateState(
             lastAttempt = attemptedAt,
             failureCount = failureCount,
-            nextAttemptAt = attemptedAt + delay,
+            nextAttemptAt = ProfileUpdateInterval.dueAt(attemptedAt, delay),
             lastError = error::class.java.simpleName.take(MAX_ERROR_LENGTH),
+            intervalMillis = intervalMillis,
         )
     }
 

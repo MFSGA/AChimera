@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import rs.chimera.android.backend.model.ProfileSummary
 import rs.chimera.android.backend.model.ProfileType
+import rs.chimera.android.backend.model.ProfileUpdateInterval
 import rs.chimera.android.backend.model.ServiceState
 
 class ProfileAutoUpdatePolicyTest {
@@ -386,6 +387,40 @@ class ProfileAutoUpdatePolicyTest {
         )
         assertEquals(0, operations.states.getValue("last").failureCount)
         assertTrue(result.shouldRetry)
+    }
+
+    @Test
+    fun repeatedFailuresNeverDeferOneProfileBeyondItsOwnInterval() = runBlocking {
+        val minute = ProfileUpdateInterval.MINUTE_MILLIS
+        val profiles = listOf(15L, 45L, 1440L).map { minutes ->
+            remoteProfile("every-$minutes", autoUpdate = true, failures = 3)
+                .copy(autoUpdateIntervalMillis = minutes * minute)
+        }
+        val now = 1_000L
+        val operations = FakeOperations(profiles, failedUpdates = profiles.map { it.id }.toSet())
+        val result = ProfileAutoUpdateRunner(operations) { now }.run()
+
+        assertTrue(result.shouldRetry)
+        val saved = profiles.map { profile ->
+            val state = operations.states.getValue(profile.id)
+            assertEquals(profile.autoUpdateIntervalMillis, state.intervalMillis)
+            assertEquals(4, state.failureCount)
+            profile.copy(nextAutoUpdateAt = state.nextAttemptAt)
+        }
+        assertEquals(listOf(15L, 45L, 120L).map { now + it * minute }, saved.map { it.nextAutoUpdateAt })
+        assertTrue(ProfileAutoUpdatePolicy.eligibleProfiles(saved, now + 15 * minute - 1).isEmpty())
+        assertEquals(saved.take(1), ProfileAutoUpdatePolicy.eligibleProfiles(saved, now + 15 * minute))
+    }
+
+    @Test
+    fun saturatedRetryCountAndTimestampNeverWrapAround() {
+        val state = ProfileAutoUpdatePolicy.failureState(
+            previousFailures = Int.MAX_VALUE,
+            attemptedAt = Long.MAX_VALUE - 1,
+            error = IllegalStateException("offline"),
+        )
+        assertEquals(Int.MAX_VALUE, state.failureCount)
+        assertEquals(Long.MAX_VALUE, state.nextAttemptAt)
     }
 
     @Test

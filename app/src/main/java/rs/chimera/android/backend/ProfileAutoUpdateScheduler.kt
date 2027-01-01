@@ -9,11 +9,17 @@ import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import rs.chimera.android.backend.model.ProfileSummary
 import rs.chimera.android.util.PrivacySafeLog
 
@@ -85,55 +91,55 @@ internal class ProfileAutoUpdateScheduler(
 
 /** Runs persisted remote profile updates without requiring an Activity. */
 class ProfileAutoUpdateJobService : JobService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val jobs = ProfileUpdateJobs(scope)
 
     override fun onStartJob(params: JobParameters): Boolean {
-        scope.launch {
-            val backend = BackendProvider.provide()
-            val result = runProfileAutoUpdateJob {
-                ProfileAutoUpdateRunner(
-                    object : ProfileAutoUpdateOperations {
-                        override suspend fun listProfiles(): List<ProfileSummary> =
-                            backend.listProfiles()
-
-                        override suspend fun updateRemoteProfile(id: String): Long =
-                            backend.updateRemoteProfile(id)
-
-                        override suspend fun recordAutoUpdateState(
-                            id: String,
-                            state: ProfileAutoUpdateState,
-                        ) {
-                            backend.recordProfileAutoUpdateState(id, state)
-                        }
-
-                        override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean =
-                            backend.reloadUpdatedProfileIfNeeded(revisions)
-                    },
-                ).run()
-            }
-            result.onSuccess { summary ->
-                Log.i(
-                    TAG,
-                    "Automatic profile update attempted=${summary.attempted} " +
-                        "updated=${summary.updated} deferred=${summary.deferred} " +
-                        "failures=${summary.failures.size} restartedVpn=${summary.restartedVpn}",
-                )
-            }.onFailure { error ->
-                PrivacySafeLog.error(TAG, "Automatic profile update job failed", error)
-            }
-            jobFinished(
-                params,
-                result.fold(
-                    onSuccess = ProfileAutoUpdateResult::shouldRetry,
-                    onFailure = { true },
-                ),
-            )
-        }
+        jobs.start(params.jobId, update = ::runUpdates) { retry -> jobFinished(params, retry) }
         return true
     }
 
+    private suspend fun runUpdates(): Boolean = withContext(Dispatchers.IO) {
+        val result = runProfileAutoUpdateJob {
+            val backend = BackendProvider.provide()
+            ProfileAutoUpdateRunner(
+                object : ProfileAutoUpdateOperations {
+                    override suspend fun listProfiles(): List<ProfileSummary> =
+                        backend.listProfiles()
+
+                    override suspend fun updateRemoteProfile(id: String): Long =
+                        backend.updateRemoteProfile(id)
+
+                    override suspend fun recordAutoUpdateState(
+                        id: String,
+                        state: ProfileAutoUpdateState,
+                    ) {
+                        backend.recordProfileAutoUpdateState(id, state)
+                    }
+
+                    override suspend fun reloadUpdatedProfileIfNeeded(revisions: Map<String, Long>): Boolean =
+                        backend.reloadUpdatedProfileIfNeeded(revisions)
+                },
+            ).run()
+        }
+        result.onSuccess { summary ->
+            Log.i(
+                TAG,
+                "Automatic profile update attempted=${summary.attempted} " +
+                    "updated=${summary.updated} deferred=${summary.deferred} " +
+                    "failures=${summary.failures.size} restartedVpn=${summary.restartedVpn}",
+            )
+        }.onFailure { error ->
+            PrivacySafeLog.error(TAG, "Automatic profile update job failed", error)
+        }
+        result.fold(
+            onSuccess = ProfileAutoUpdateResult::shouldRetry,
+            onFailure = { true },
+        )
+    }
+
     override fun onStopJob(params: JobParameters): Boolean {
-        scope.coroutineContext.cancelChildren()
+        jobs.stop(params.jobId)
         return true
     }
 
@@ -144,6 +150,35 @@ class ProfileAutoUpdateJobService : JobService() {
 
     private companion object {
         const val TAG = "ProfileAutoUpdate"
+    }
+}
+
+/**
+ * JobService starts and stops jobs on the main thread. Keep ownership there while the
+ * update itself runs on IO. Each queued refresh re-reads eligibility after the previous one.
+ */
+internal class ProfileUpdateJobs(private val scope: CoroutineScope) {
+    private val pending = mutableMapOf<Int, Job>()
+    private val updates = Mutex()
+
+    fun start(id: Int, update: suspend () -> Boolean, finished: (Boolean) -> Unit) {
+        stop(id)
+        val task = scope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext.job
+            try {
+                val retry = updates.withLock { update() }
+                ensureActive()
+                if (pending[id] === owner) finished(retry)
+            } finally {
+                if (pending[id] === owner) pending.remove(id)
+            }
+        }
+        pending[id] = task
+        task.start()
+    }
+
+    fun stop(id: Int) {
+        pending.remove(id)?.cancel()
     }
 }
 

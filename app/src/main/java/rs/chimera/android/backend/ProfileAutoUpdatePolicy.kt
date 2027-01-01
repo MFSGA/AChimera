@@ -95,6 +95,7 @@ internal class ProfileAutoUpdateRunner(
                                 previousFailures = profile.autoUpdateFailures,
                                 attemptedAt = attemptedAt,
                                 error = error,
+                                intervalMillis = profile.autoUpdateIntervalMillis,
                             )),
                         )
                     }.onFailure { stateError ->
