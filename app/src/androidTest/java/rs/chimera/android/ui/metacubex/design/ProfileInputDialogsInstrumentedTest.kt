@@ -57,7 +57,7 @@ class ProfileInputDialogsInstrumentedTest {
             assertFalse(positive(field).isEnabled)
         }
         capture("name-invalid", field)
-        onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+        cancel(field)
         scenario.onActivity {
             assertEquals(NAME, value(page, R.id.property_name))
             assertFalse(page.hasChanges())
@@ -88,7 +88,7 @@ class ProfileInputDialogsInstrumentedTest {
         capture("url-invalid", field)
         onView(withId(R.id.meta_text_field)).inRoot(isDialog()).perform(replaceText("https://"))
         scenario.onActivity { assertFalse(positive(field).isEnabled) }
-        onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+        cancel(field)
         scenario.onActivity {
             assertEquals(URL, value(page, R.id.property_url))
             assertFalse(page.hasChanges())
@@ -146,7 +146,7 @@ class ProfileInputDialogsInstrumentedTest {
         capture("interval-invalid", field)
         onView(withId(R.id.meta_text_field)).inRoot(isDialog()).perform(replaceText(Long.MAX_VALUE.toString()))
         scenario.onActivity { assertFalse(positive(field).isEnabled) }
-        onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+        cancel(field)
         scenario.onActivity { assertFalse(page.hasChanges()) }
         open(scenario, page, R.id.property_auto_update)
         onView(withId(R.id.meta_text_field)).inRoot(isDialog()).perform(replaceText(""), closeSoftKeyboard())
@@ -206,6 +206,13 @@ class ProfileInputDialogsInstrumentedTest {
             field = view as EditText
         }
         return field
+    }
+
+    private fun cancel(field: EditText) {
+        // The IME toolbar can cover the negative button after a validation error.
+        onView(withId(R.id.meta_text_field)).inRoot(isDialog()).perform(closeSoftKeyboard())
+        onView(withId(android.R.id.button2)).inRoot(isDialog()).perform(click())
+        await { !field.isAttachedToWindow }
     }
 
     private fun layout(field: EditText): TextInputLayout = field.rootView.findViewById(R.id.meta_text_layout)

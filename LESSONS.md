@@ -24,6 +24,8 @@
 | LESSON-20261231-001 | 2026-12-31 | Android 本地构建 | 并发 Gradle 任务争用 Kotlin 增量缓存 | 两个构建均报告同一缓存目录重复注册 | Verified |
 | LESSON-20270101-001 | 2027-01-01 | 订阅下载 | 下载错误和重定向请求头带出订阅地址 | 本地 HTTP 测试使用虚构凭据复现并验证修复 | Verified |
 | LESSON-20270101-002 | 2027-01-01 | 订阅自动更新 | 连续失败后等待时间超过订阅设置的间隔 | JVM 复现及 Android 16 模拟器定时任务实测 | Verified |
+| LESSON-20270102-001 | 2027-01-02 | Android 弹窗测试 | 点击取消误触 Gboard 设置，应用失去前台 | [失败 run 53123485010](https://github.com/MFSGA/AChimera/actions/runs/53123485010) | Mitigated |
+| LESSON-20270102-002 | 2027-01-02 | 核心升级 | 应用关闭局域网访问后显式监听器仍可保留放行设置 | `explicit_listeners_respect_both_android_and_profile_lan_restrictions` | Verified |
 
 ## 条目模板
 
@@ -174,3 +176,19 @@
 - 修复前两个新增测试失败。修复后运行 `./gradlew :app:testDebugUnitTest --tests '*ProfileAutoUpdatePolicyTest' --tests '*ProfileUpdateIntervalPolicyTest'`，36 项通过。
 - 在独立 API 36 x86_64 模拟器中，三个本地订阅各收到一次 HTTP 503。系统任务写入的第 4 次失败重试间隔分别为 15、45、120 分钟。使用 adb 的 run-as 逐个回读三份 YAML，与测试初始化字节逐一比较，内容相同。通过 `cmd jobscheduler run -f` 提前触发同一任务时，三个订阅都被跳过，服务端未新增请求。未测量系统在自然到期后的实际唤醒时间。
 - 未发现关联独立事件，未提议变更治理规范。
+
+### LESSON-20270102-001: 配置输入弹窗测试误触 Gboard 设置
+
+- 2027-01-02，Asia/Shanghai。Android instrumentation，严重度 Medium，状态 Mitigated。
+- [CI 测试报告](https://github.com/MFSGA/AChimera/actions/runs/53123485010/artifacts/18395961074)中，`ProfileInputDialogsInstrumentedTest` 输入空白名称后点击取消，第二次打开弹窗时抛出 `NoActivityResumedException`。
+- 该用例的 logcat 记录了 10:22:05.557 点击 `android:id/button2`，71 毫秒后 Gboard 收到工具栏设置点击。随后 `MetaMainActivity` 暂停，Gboard 的 `SettingsActivity` 进入前台。与 LESSON-20261022-002 不同，保持屏幕唤醒无法避免输入法接收点击。
+- 名称、URL、更新间隔三个测试在点击取消前收起软键盘，再等待原输入框脱离窗口。重新打开弹窗会主动关闭旧弹窗，必须在此之前验证取消生效。保留原有输入校验和取消后数据不变的断言。
+- 本地 API 36 x86_64 Pixel 2 模拟器使用 Google Play 镜像和 Gboard。运行 `./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.capturePropertiesFailureScreenshot=true`，XML 报告 137 项通过、6 项按默认配置跳过。日志中键盘先隐藏，随后点击取消。开启 `show_ime_with_hard_keyboard` 后用 `am instrument` 连续执行该测试类三轮，12 次均通过。尚待 GitHub 托管环境复验。
+
+### LESSON-20270102-002: 显式监听器未遵守应用的局域网限制
+
+- 2027-01-02，Asia/Shanghai。升级至 Chimera_Client v0.34.0 时在本地发现，严重度 High，状态 Verified。
+- 在 `listeners` 声明两个 `tunnel`，分别指定 `allow-lan: true` 和 `false`。将 Android 端的“允许局域网连接”关闭。修复前，`load_runtime_config` 输出的第一个监听器仍允许局域网连接。没有已发布版本发生未授权访问的证据。
+- [新核心按监听器初始化访问权限](https://github.com/MFSGA/Chimera_Client/blob/e24be08af2ad532d63af73c61af06e2e2e4d0d3d/clash-lib/src/app/inbound/manager.rs#L30-L45)。`apply_listener_defaults` 原本只覆盖顶层开关，现改为在应用关闭局域网访问时同时收紧显式监听器，应用开启时保留单项限制。原配置文件不变。
+- Linux 下执行 `RUSTC_BOOTSTRAP=1 cargo test --manifest-path uniffi/Cargo.toml -p chimera-ffi --locked explicit_listeners_respect`。修复前用例失败，修复后两种应用开关与两种监听器设置的四个组合均符合预期。
+- 在 API 36 x86_64 临时模拟器中启动真实核心，为两个 TCP 隧道分别设置允许和禁止局域网访问，均监听 `127.0.0.1`。客户端绑定源地址后用 `getsockname` 验证。以 `127.0.0.1` 为源时两端均能转发。以 `127.0.0.2` 为源时，应用开关关闭后两端均拒绝转发，开启后仅允许共享的监听器能转发。该验证只覆盖模拟器回环地址，未使用其他局域网设备。
