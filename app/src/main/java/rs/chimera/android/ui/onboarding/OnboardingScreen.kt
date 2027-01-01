@@ -298,6 +298,7 @@ internal fun OnboardingScreen(
                     onSkip = onFinish,
                 )
                 OnboardingStep.COMPLETE -> CompletePage(
+                    viewModel = viewModel,
                     isRunning = serviceState == ServiceState.RUNNING,
                     statusText = when {
                         !vpnStatus.routesSystemTraffic -> R.string.onboarding_complete_local
@@ -709,6 +710,7 @@ private fun ConnectPage(
 
 @Composable
 private fun CompletePage(
+    viewModel: OnboardingViewModel,
     isRunning: Boolean,
     statusText: Int,
     showQuickTips: Boolean,
@@ -743,6 +745,7 @@ private fun CompletePage(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    ProxyTileSetup(viewModel)
     Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.onboarding_go_to_app))
     }

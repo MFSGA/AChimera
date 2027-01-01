@@ -596,10 +596,10 @@
     <string name="onboarding_step_ui">选择界面</string>
     <string name="onboarding_step_profile">导入订阅</string>
     <string name="onboarding_step_connect">连接</string>
-    <string name="onboarding_step_complete">准备就绪</string>
+    <string name="onboarding_step_complete">快捷开关</string>
     <string name="onboarding_progress">第 %1$d 步，共 %2$d 步</string>
     <string name="onboarding_welcome_title">欢迎使用 Chimera</string>
-    <string name="onboarding_welcome_body">接下来通过几个简单步骤，选择界面、添加配置并完成首次连接。</string>
+    <string name="onboarding_welcome_body">选择界面，导入订阅，再连接代理。最后可以在下拉通知栏添加快捷开关。</string>
     <string name="onboarding_start">开始设置</string>
     <string name="onboarding_skip">我已熟悉，跳过引导</string>
     <string name="onboarding_ui_title">选择你喜欢的界面</string>
@@ -675,6 +675,14 @@
     <string name="onboarding_complete_local">当前仅运行本地代理。如需接管系统流量，请停止服务后在设置中开启 VPN 路由。</string>
     <string name="onboarding_complete_proxy">VPN 已连接，已为此 VPN 设置 HTTP 系统代理。</string>
     <string name="onboarding_complete_dynamic">VPN 已连接。当前使用动态端口，未设置 HTTP 系统代理。如需使用，请将配置中的 mixed-port 设为可用的固定端口（如 7890），再重新连接。</string>
+    <string name="onboarding_tile_title">添加通知栏快捷开关</string>
+    <string name="onboarding_tile_usage">下拉通知栏，点按开关即可开启或关闭代理，长按可进入应用。</string>
+    <string name="onboarding_tile_add">添加到快捷设置</string>
+    <string name="onboarding_tile_added">快捷开关已添加</string>
+    <string name="onboarding_tile_manual">手动添加：展开快捷设置，点按“编辑”，将“%1$s”拖到常用区域。</string>
+    <string name="onboarding_tile_unsupported">Android 7 及以上支持通知栏快捷开关。当前可从应用主页开启或关闭代理。</string>
+    <string name="proxy_tile_permission">请在应用内点击连接，完成 VPN 授权。</string>
+    <string name="proxy_tile_failed">无法切换代理，请打开应用检查连接状态。</string>
     <string name="onboarding_tips_show">查看几个常用操作</string>
     <string name="onboarding_tips_hide">收起提示</string>
     <string name="onboarding_quick_tips">几个常用操作</string>

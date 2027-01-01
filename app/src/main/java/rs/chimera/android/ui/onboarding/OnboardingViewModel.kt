@@ -44,6 +44,8 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
     var downloadProgress by mutableStateOf<ProfileDownloadProgress?>(null)
         private set
 
+    var tileSetup by mutableStateOf(TileSetupState.AVAILABLE)
+
     // Keep credentials in memory across rotation, never in saved instance state.
     var urlInput by mutableStateOf("")
         private set

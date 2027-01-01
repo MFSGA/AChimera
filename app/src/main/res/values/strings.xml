@@ -614,10 +614,10 @@
     <string name="onboarding_step_ui">Choose an interface</string>
     <string name="onboarding_step_profile">Import a subscription</string>
     <string name="onboarding_step_connect">Connect</string>
-    <string name="onboarding_step_complete">Ready to go</string>
+    <string name="onboarding_step_complete">Quick Settings</string>
     <string name="onboarding_progress">Step %1$d of %2$d</string>
     <string name="onboarding_welcome_title">Welcome to Chimera</string>
-    <string name="onboarding_welcome_body">A few quick steps can help you choose an interface, add a profile, and connect for the first time.</string>
+    <string name="onboarding_welcome_body">Choose an interface, import your subscription, then connect. You can also add a shortcut to Quick Settings.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_skip">I’m familiar with this app</string>
     <string name="onboarding_ui_title">Choose the interface you prefer</string>
@@ -693,6 +693,14 @@
     <string name="onboarding_complete_local">Only the local proxy is running. To route device traffic, stop the service and enable VPN routing in Settings.</string>
     <string name="onboarding_complete_proxy">The VPN is connected and its HTTP system proxy is set.</string>
     <string name="onboarding_complete_dynamic">The VPN is connected. Its dynamic port prevents Android from setting an HTTP proxy. To use one, set mixed-port in the profile to an available fixed port such as 7890 and reconnect.</string>
+    <string name="onboarding_tile_title">Add a Quick Settings tile</string>
+    <string name="onboarding_tile_usage">Swipe down to open Quick Settings. Tap the tile to turn the proxy on or off. Touch and hold to open the app.</string>
+    <string name="onboarding_tile_add">Add to Quick Settings</string>
+    <string name="onboarding_tile_added">Tile added</string>
+    <string name="onboarding_tile_manual">To add it manually, expand Quick Settings, tap Edit, then drag %1$s into the active tiles.</string>
+    <string name="onboarding_tile_unsupported">Quick Settings tiles require Android 7 or later. Use the home screen in the app to turn the proxy on or off.</string>
+    <string name="proxy_tile_permission">Tap Connect in the app to grant VPN permission.</string>
+    <string name="proxy_tile_failed">Couldn’t switch the proxy. Open the app to check the connection.</string>
     <string name="onboarding_tips_show">Show a few useful tips</string>
     <string name="onboarding_tips_hide">Hide tips</string>
     <string name="onboarding_quick_tips">A few useful actions</string>
