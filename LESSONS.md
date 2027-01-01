@@ -22,6 +22,8 @@
 | LESSON-20261028-001 | 2026-10-28 | MetaCubeX proxy filter | 过滤回退页未更新已记忆的代理组 | API 36 模拟器本地复现；`ProxyDisplayPolicyTest` 回归用例与 CMFA 页面行为比对 | Verified |
 | LESSON-20261028-002 | 2026-10-28–2026-10-29 | Local Android emulator visual QA | 代理组分页验证期间宿主 QEMU 多次 SIGSEGV（Emulator 36.5.11、36.6.11） | 本机 `coredumpctl` 记录 PIDs 582176、588059、594806、620358、748266、757448；操作与崩溃的时间关系见下文，不能据此确认因果 | Mitigated |
 | LESSON-20261231-001 | 2026-12-31 | Android 本地构建 | 并发 Gradle 任务争用 Kotlin 增量缓存 | 两个构建均报告同一缓存目录重复注册 | Verified |
+| LESSON-20270101-001 | 2027-01-01 | 订阅下载 | 下载错误和重定向请求头带出订阅地址 | 本地 HTTP 测试使用虚构凭据复现并验证修复 | Verified |
+| LESSON-20270101-002 | 2027-01-01 | 订阅自动更新 | 连续失败后等待时间超过订阅设置的间隔 | JVM 复现及 Android 16 模拟器定时任务实测 | Verified |
 
 ## 条目模板
 
@@ -154,3 +156,21 @@
 - 在 JDK 25、Gradle 9.4.1 环境中，一个进程仍在构建 Debug APK 和测试 APK 时，另一个进程从同一工作目录启动过滤后的 `:app:testDebugUnitTest`。两个进程都执行了 `:app:compileDebugKotlin`，日志均报告 `Storage ... is already registered`、`Could not close incremental caches`，随后回退到独立编译。冲突路径位于 `app/build/kotlin/compileDebugKotlin/cacheable`。
 - 两次编译共享增量缓存。本次停止重叠的测试命令，等待前一构建退出，随后串行执行验证。没有清除用户缓存或修改项目编译参数。复验使用默认增量设置运行 `./gradlew --offline --max-workers=3 :app:assembleDebug :app:assembleDebugAndroidTest ktlintCheck testDebugUnitTest lintDebug --continue`，构建成功，713 项 JVM 测试通过。
 - 后续将同一模块的构建和测试任务交给一次 Gradle 调用调度，或等待前一构建退出。没有关联事故，不提议改变治理规范。
+
+### LESSON-20270101-001: 订阅下载错误和重定向请求头带出地址
+
+- 2027-01-01，Asia/Shanghai。模块为 Rust FFI 下载器。严重度 High，状态 Verified。
+- 在 Linux 宿主机运行 `util_tests::failed_download_does_not_expose_subscription_credentials`，让回环服务器把带虚构密钥的请求重定向到包含另一密钥的路径，再返回无效响应。期望错误文本和后续请求头都不携带订阅地址。
+- 修复前分别复现了错误文本含目标路径和查询参数、第二次请求带有 `Referer`。原因是直接格式化带 URL 的 reqwest 错误，且客户端默认在重定向时附上上一个地址。未使用真实订阅，没有用户凭据实际外泄的证据。
+- 在 `uniffi/chimera-ffi/src/util.rs` 中清除请求错误关联的网址并关闭自动 `Referer`。保留超时、HTTP 状态及跳转上限提示。依赖来源头的站点可能拒绝请求。
+- `util_tests.rs` 同时检查错误消息、回环请求头和失败时不落盘。运行 `RUSTC_BOOTSTRAP=1 cargo test --offline --manifest-path uniffi/Cargo.toml -p chimera-ffi --locked`，74 项通过，包括正常跳转和跳转上限用例。
+- 未发现关联独立事件，未提议变更治理规范。
+
+### LESSON-20270101-002: 订阅重试等待时间超过更新间隔
+
+- 2027-01-01，Asia/Shanghai。订阅自动更新，严重度 Medium，状态 Verified。
+- 在 `ProfileAutoUpdatePolicyTest.repeatedFailuresNeverDeferOneProfileBeyondItsOwnInterval` 给 15、45、1440 分钟三个订阅各预置 3 次失败，再让下一次自动更新失败。原先三条记录的最早重试时间都是 120 分钟后，短间隔订阅即使按时唤醒也会被跳过。
+- `ProfileAutoUpdateRunner` 没有把每条订阅的间隔传给失败策略，退避只受固定 5 小时上限约束。参考 MetaCubeX 的 `a4d06cee`，新失败记录使用订阅间隔和 5 小时中的较小上限。保留原有来源校验和已保存的等待状态，计数和时间戳达到上限时防止回绕。
+- 修复前两个新增测试失败。修复后运行 `./gradlew :app:testDebugUnitTest --tests '*ProfileAutoUpdatePolicyTest' --tests '*ProfileUpdateIntervalPolicyTest'`，36 项通过。
+- 在独立 API 36 x86_64 模拟器中，三个本地订阅各收到一次 HTTP 503。系统任务写入的第 4 次失败重试间隔分别为 15、45、120 分钟。使用 adb 的 run-as 逐个回读三份 YAML，与测试初始化字节逐一比较，内容相同。通过 `cmd jobscheduler run -f` 提前触发同一任务时，三个订阅都被跳过，服务端未新增请求。未测量系统在自然到期后的实际唤醒时间。
+- 未发现关联独立事件，未提议变更治理规范。
