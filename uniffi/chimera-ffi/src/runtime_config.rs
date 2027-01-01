@@ -20,6 +20,12 @@ pub(crate) fn apply_listener_defaults(
     over: &ProfileOverride,
 ) -> Result<u16, String> {
     config.allow_lan = Some(over.allow_lan);
+    // Explicit listeners carry independent LAN permissions in clash-lib.
+    if !over.allow_lan {
+        for listener in config.listeners.iter_mut().flatten() {
+            listener.common_opts_mut().allow_lan = false;
+        }
+    }
 
     let mixed_port = if let Some(Port(port)) = config.mixed_port {
         port
@@ -133,7 +139,7 @@ fn validate_xhttp_options(options: &XhttpOpt) -> Result<(), String> {
 fn validate_proxy_options(proxy: &OutboundProxyProtocol) -> Result<(), String> {
     match proxy {
         OutboundProxyProtocol::Vless(proxy) => match proxy.network.as_deref().unwrap_or("tcp") {
-            "tcp" => Ok(()),
+            "tcp" | "h2" => Ok(()),
             "ws" if proxy.ws_opts.is_none() => Err("ws_opts is required for vless ws".to_string()),
             "ws" => Ok(()),
             "grpc" if proxy.grpc_opts.is_none() => {
@@ -173,6 +179,7 @@ fn proxy_identity(proxy: &OutboundProxyProtocol) -> (&str, &'static str) {
         OutboundProxyProtocol::Direct(proxy) => (&proxy.name, "direct"),
         OutboundProxyProtocol::Reject(proxy) => (&proxy.name, "reject"),
         OutboundProxyProtocol::Socks5(proxy) => (&proxy.common_opts.name, "socks5"),
+        OutboundProxyProtocol::Anytls(proxy) => (&proxy.common_opts.name, "anytls"),
         OutboundProxyProtocol::Vless(proxy) => (&proxy.common_opts.name, "vless"),
         OutboundProxyProtocol::Trojan(proxy) => (&proxy.common_opts.name, "trojan"),
         OutboundProxyProtocol::Hysteria2(proxy) => (&proxy.name, "hysteria2"),

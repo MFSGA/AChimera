@@ -389,6 +389,37 @@ mod tests {
     }
 
     #[test]
+    fn explicit_listeners_respect_both_android_and_profile_lan_restrictions() {
+        let path = unique_temp_path("listener-lan.yaml");
+        fs::write(
+            &path,
+            r#"allow-lan: true
+listeners:
+  - {type: tunnel, name: shared, listen: 0.0.0.0, port: 19876, network: [tcp], target: '127.0.0.1:8080', allow-lan: true}
+  - {type: tunnel, name: local, listen: 0.0.0.0, port: 19877, network: [udp], target: '127.0.0.1:8081', allow-lan: false}
+"#,
+        )
+        .unwrap();
+        for allow_lan in [false, true] {
+            let mut over = profile_override();
+            over.allow_lan = allow_lan;
+            let (config, _) = load_runtime_config(&path, &over).unwrap();
+            let permits_lan = |name| {
+                config
+                    .listeners
+                    .iter()
+                    .map(|listener| listener.common_opts())
+                    .find(|opts| opts.name == name)
+                    .unwrap()
+                    .allow_lan
+            };
+            assert_eq!(permits_lan("shared"), allow_lan);
+            assert!(!permits_lan("local"));
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn listener_defaults_preserve_profile_ports() {
         let mut config = ConfigDef {
             mixed_port: Some(Port(9000)),

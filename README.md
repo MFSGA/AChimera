@@ -12,9 +12,16 @@ AChimera 提供 Watfaq（Compose）和 MetaCubeX 风格两套可切换界面；�
 
 我们承诺将 **Mihomo 配置兼容**作为持续对齐目标：逐步对齐配置解析与运行行为，并针对支持范围补充验证。这里承诺的是持续缩小与 Mihomo 的兼容差距，不代表当前版本已能不加修改地运行所有 Mihomo 配置。实际支持范围由本项目锁定的上游版本、显式启用的核心 feature、本地[运行时校验](uniffi/chimera-ffi/src/runtime_config.rs)及 Android 集成共同决定。
 
-当前核心锁定于 [Chimera_Client v0.32.2](https://github.com/MFSGA/Chimera_Client/releases/tag/v0.32.2)，对应完整修订 [`39e41f0`](https://github.com/MFSGA/Chimera_Client/tree/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd)。下表依据该修订的 [`clash-lib` 配置类型](https://github.com/MFSGA/Chimera_Client/blob/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd/clash-lib/src/config/internal/proxy.rs)、[协议转换实现](https://github.com/MFSGA/Chimera_Client/blob/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd/clash-lib/src/proxy/converters/mod.rs)及本项目[显式启用的 features](uniffi/chimera-ffi/Cargo.toml)整理；它描述的是当前配置与运行实现范围，不是上游能力全集。
+当前核心锁定于 [Chimera_Client v0.34.0](https://github.com/MFSGA/Chimera_Client/releases/tag/v0.34.0)，对应完整修订 [`e24be08`](https://github.com/MFSGA/Chimera_Client/tree/e24be08af2ad532d63af73c61af06e2e2e4d0d3d)。下表依据该修订的 [`clash-lib` 配置类型](https://github.com/MFSGA/Chimera_Client/blob/e24be08af2ad532d63af73c61af06e2e2e4d0d3d/clash-lib/src/config/internal/proxy.rs)、[协议转换实现](https://github.com/MFSGA/Chimera_Client/blob/e24be08af2ad532d63af73c61af06e2e2e4d0d3d/clash-lib/src/proxy/converters/mod.rs)及本项目[显式启用的 features](uniffi/chimera-ffi/Cargo.toml)整理；它描述的是当前配置与运行实现范围，不是上游能力全集。
 
-**从 v0.32.0 升级到 v0.32.2**　应用保留原配置文件。导入或启动失败时，请先检查以下设置。
+**从 [v0.32.2](https://github.com/MFSGA/Chimera_Client/tree/39e41f0b5fbb9b6fb84c1eef266d2d68028c5cbd) 升级到 v0.34.0**　应用保留原配置文件和原有的 17 个显式 feature。升级前请检查以下设置。
+
+- 顶层 `tunnels` 现在会创建端口转发监听。请核对监听地址、端口和转发目标，移除不需要的条目。关闭应用的“允许局域网连接”后，启动时也会禁用显式 `listeners` 的局域网访问。开启该设置仍会保留各监听器自身的访问限制。
+- 当前构建没有启用 MCP 和插件运行时。核心会拒绝 `mcp: true` 或非空的顶层 `plugins`。这不影响 Shadowsocks 节点内的 `plugin` 选项。
+- VLESS Vision 要求 TCP 搭配 TLS 或 REALITY。
+- AnyTLS 的 `fingerprint` 必须是证书的 SHA-256 摘要。`client-fingerprint` 留空或填 `none` 时使用普通 TLS。新版接受 `chrome`、`edge`、`android`、`360`、`qq`、`random` 和 `randomized`，其他名称（如 `firefox`）会导致节点校验失败。
+
+**从 v0.32.0 或更早版本升级**　导入或启动失败时，还请检查以下设置。
 
 - 核心尚未实现严格路由，会拒绝 `tun.strict-route: true`。依赖此保护的用户请先确认配置兼容性。
 - `dns.default-nameserver` 的引导服务器须使用 IP 地址，不能通过代理或 DHCP 引导。
@@ -31,14 +38,14 @@ AChimera 提供 Watfaq（Compose）和 MetaCubeX 风格两套可切换界面；�
 | --- | --- | --- |
 | `ss`（Shadowsocks） | 已启用 | 支持 Shadowsocks 出站代理；配置包含加密方式、密码、UDP 及插件选项。当前实现的插件范围包括 `obfs`、`v2ray-plugin` 和 `shadow-tls`，不代表任意 SIP003 插件都可用。 |
 | `socks5` | 已启用 | 支持 SOCKS5 出站代理；配置模型包含认证、TLS 与 UDP 选项。 |
-| `anytls`（AnyTLS） | 已启用 | 支持 AnyTLS 出站代理及 TLS 客户端证书配置；客户端指纹和 idle-session 相关字段可读取，但当前不会应用。 |
-| `vless`（VLESS） | 部分支持 | 本项目运行时校验允许 TCP、WebSocket、gRPC 和 XHTTP（gRPC 需要 `grpc-opts`）；TLS、REALITY 与 VLESS 原生加密 feature 已启用。XUDP 尚未实现（对应节点会关闭 UDP），SMUX 设置虽可读取但不会生效；目前原生加密仅支持 1-RTT。 |
+| `anytls`（AnyTLS） | 已启用 | 支持 TLS 客户端证书、证书指纹校验、`client-fingerprint` 和空闲会话设置。多个浏览器指纹名称共用同一套 TLS 配置。 |
+| `vless`（VLESS） | 部分支持 | 允许运行 TCP、WebSocket、HTTP/2（`h2`）、gRPC（需要 `grpc-opts`）和 XHTTP。支持 `packet-encoding: xudp`，显式设置 `udp: false` 仍会禁用 UDP。SMUX 设置不会生效，原生加密仅支持 1-RTT。 |
 | `wireguard`（WireGuard） | 已启用 | 支持 WireGuard 出站配置，包含密钥、地址及路由相关选项。 |
 | `trojan`（Trojan） | 部分支持 | 支持 TLS 及默认 TCP、WebSocket、gRPC 网络（gRPC 需要 `grpc-opts`）。`client-fingerprint` 字段可被读取，但客户端指纹模拟尚未实现。 |
-| `hysteria2`（Hysteria 2） | 已启用 | 上游 Hysteria 2（QUIC/TLS）实现已启用，支持项以该版本配置模型为准；`client-fingerprint` 不代表已实现客户端指纹模拟。 |
+| `hysteria2`（Hysteria 2） | 已启用 | `quic-connections` 取值为 1–8，默认 1。`udp-recv-buffer-size` 取值为 1–2147483647 字节。`client-fingerprint` 不代表已实现客户端指纹模拟。 |
 | `direct` / `reject` | 内置动作 | 分别表示直连和拒绝流量，不属于代理协议。 |
 
-传输与安全能力方面，本项目启用了 TLS、REALITY、WebSocket、XHTTP-H3 和 VLESS 原生加密相关 feature。需要注意，feature 已启用不等于 Mihomo 的每个字段组合都已适配：例如 VLESS/Trojan 的 gRPC 配置必须包含 `grpc-opts`。`http-port`、`mixed-port` 是本地入站监听端口，不代表支持 HTTP 出站代理；当前出站类型定义也不包含 `vmess`。
+传输与安全能力方面，本项目启用了 TLS、REALITY、WebSocket、XHTTP-H3 和 VLESS 原生加密相关 feature。VLESS/Trojan 的 gRPC 配置必须包含 `grpc-opts`。`http-port`、`mixed-port` 是本地入站监听端口。当前构建未启用 HTTP 出站代理和 VMess。
 
 ## 应用能力
 
@@ -124,7 +131,7 @@ cargo install just --locked
 cargo deny --config uniffi/deny.toml --manifest-path uniffi/Cargo.toml check advisories licenses sources
 ```
 
-`clash-lib` 0.32.2 仍依赖已停止维护的 `chrono`。当前[审计配置](uniffi/deny.toml)为这条[停维公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)记录了临时例外。每次升级核心时复查，待核心移除该依赖或出现修复版本时删除此例外。
+`clash-lib` 0.34.0 仍依赖已停止维护的 `chrono`。当前[审计配置](uniffi/deny.toml)为这条[停维公告](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)记录了临时例外。每次升级核心时复查，待核心移除该依赖或出现修复版本时删除此例外。
 
 运行 Kotlin / Android 质量检查：
 

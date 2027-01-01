@@ -2,8 +2,8 @@ use super::{ConfigDef, validate_profile_runtime_handlers, validate_runtime_proxy
 use clash_lib::config::{
     RuntimeConfig,
     internal::proxy::{
-        CommonConfigOptions, GrpcOpt, Hysteria2Obfs, OutboundHysteria2, OutboundProxyProtocol,
-        OutboundTrojan, OutboundTrojanRealityOpts, OutboundVless, XhttpOpt,
+        CommonConfigOptions, GrpcOpt, Hysteria2Obfs, OutboundAnytls, OutboundHysteria2,
+        OutboundProxyProtocol, OutboundTrojan, OutboundTrojanRealityOpts, OutboundVless, XhttpOpt,
     },
 };
 use std::path::PathBuf;
@@ -121,6 +121,37 @@ fn common_options(name: &str) -> CommonConfigOptions {
 fn validation_error(proxy: OutboundProxyProtocol) -> String {
     validate_runtime_proxy_handlers(vec![proxy])
         .expect_err("invalid proxy configuration should fail validation")
+}
+
+#[test]
+fn vless_h2_accepts_xudp_but_rejects_vision() {
+    let proxy = |flow| {
+        OutboundProxyProtocol::Vless(OutboundVless {
+            common_opts: common_options("vless-h2"),
+            uuid: "b831381d-6324-4d53-ad4f-8cda48b30811".to_owned(),
+            network: Some("h2".to_owned()),
+            tls: Some(true),
+            packet_encoding: Some("xudp".to_owned()),
+            flow,
+            ..Default::default()
+        })
+    };
+    validate_runtime_proxy_handlers(vec![proxy(None)]).unwrap();
+
+    let error = validation_error(proxy(Some("xtls-rprx-vision".to_owned())));
+    assert!(error.contains("proxy `vless-h2` (vless)"));
+}
+
+#[test]
+fn invalid_anytls_certificate_fingerprint_identifies_the_proxy() {
+    let proxy = OutboundAnytls {
+        common_opts: common_options("invalid-pin"),
+        password: "test-password".to_owned(),
+        fingerprint: Some("00:11".to_owned()),
+        ..Default::default()
+    };
+    let error = validation_error(OutboundProxyProtocol::Anytls(proxy));
+    assert!(error.contains("proxy `invalid-pin` (anytls)"));
 }
 
 #[test]
