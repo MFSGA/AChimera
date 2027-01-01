@@ -77,6 +77,12 @@
     <string name="ok">确认</string>
     <string name="cancel">取消</string>
     <string name="connections_title">活跃连接</string>
+    <string name="connections_filter">域名、IP、端口、协议、规则或节点</string>
+    <string name="connections_pause">暂停刷新</string>
+    <string name="connections_resume">恢复刷新</string>
+    <string name="connections_paused">刷新已暂停，恢复后可关闭连接。</string>
+    <string name="connections_matching">匹配 %1$d / %2$d 条 · 全部流量</string>
+    <string name="connections_no_match">没有匹配的连接。</string>
     <string name="connections_summary">流量统计</string>
     <string name="connections_count">连接数</string>
     <string name="connections_count_value">连接数：%1$d</string>

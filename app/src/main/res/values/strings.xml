@@ -83,6 +83,12 @@
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="connections_title">Connections</string>
+    <string name="connections_filter">Host, IP, port, protocol, rule or proxy</string>
+    <string name="connections_pause">Pause refresh</string>
+    <string name="connections_resume">Resume refresh</string>
+    <string name="connections_paused">Refresh paused. Resume to close connections.</string>
+    <string name="connections_matching">Matches %1$d / %2$d · Overall traffic</string>
+    <string name="connections_no_match">No connections match this search.</string>
     <string name="connections_summary">Traffic Summary</string>
     <string name="connections_count">Count</string>
     <string name="connections_count_value">Count: %1$d</string>
