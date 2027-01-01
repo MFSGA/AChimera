@@ -1,14 +1,8 @@
 package rs.chimera.android.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,17 +18,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,19 +46,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import rs.chimera.android.ui.metacubex.design.ProxySortOrder
 import rs.chimera.android.R
 import rs.chimera.android.viewmodel.HomeViewModel
 import rs.chimera.android.backend.model.ProxyMode
@@ -68,7 +69,7 @@ private const val DELAY_EXCELLENT_MS = 300
 private const val DELAY_GOOD_MS = 600
 private const val PROXY_COLUMNS = 2
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PanelScreen(
     modifier: Modifier = Modifier,
@@ -79,9 +80,7 @@ fun PanelScreen(
         viewModel.proxies.filter { it.proxies.isNotEmpty() }
     }
 
-    val proxyTypes = remember(viewModel.proxies) {
-        viewModel.proxies.associate { it.name to (it.proxyDetails[it.name]?.type ?: "Selector") }
-    }
+    val profile by viewModel.activeProfile.collectAsStateWithLifecycle()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -108,63 +107,44 @@ fun PanelScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { Spacer(modifier = Modifier.height(4.dp)) }
-
-                item {
-                    PanelHeroCard(
-                        currentMode = viewModel.currentMode,
-                        isRunning = viewModel.isVpnRunning,
-                        isModeUpdating = viewModel.isModeUpdating,
-                        onSwitchMode = { viewModel.switchMode(it) },
-                    )
-                }
-
-                viewModel.errorMessage?.let { message ->
-                    item {
-                        MessageCard(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            title = stringResource(id = R.string.panel_error_title),
-                            message = message,
-                            onDismiss = { viewModel.clearError() },
-                        )
+            key(profile?.id) {
+                ProxyGroupList(
+                    groups = if (viewModel.isVpnRunning) groups else emptyList(),
+                    delays = viewModel.delays,
+                    delayBaseline = viewModel.delayBaseline,
+                    onTestDelay = viewModel::testGroupDelay,
+                    onSelect = viewModel::selectProxy,
+                ) { searching ->
+                    if (!searching) {
+                        item {
+                            PanelHeroCard(
+                                currentMode = viewModel.currentMode,
+                                isRunning = viewModel.isVpnRunning,
+                                isModeUpdating = viewModel.isModeUpdating,
+                                onSwitchMode = viewModel::switchMode,
+                            )
+                        }
+                    }
+                    viewModel.errorMessage?.let { message ->
+                        item {
+                            MessageCard(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                title = stringResource(id = R.string.panel_error_title),
+                                message = message,
+                                onDismiss = viewModel::clearError,
+                            )
+                        }
+                    }
+                    if (!viewModel.isVpnRunning) {
+                        emptyPanel(R.string.panel_not_running_title, R.string.panel_not_running_message)
+                    } else if (groups.isEmpty() && !viewModel.isRefreshing) {
+                        if (viewModel.currentMode == ProxyMode.DIRECT) {
+                            emptyPanel(R.string.panel_direct_title, R.string.panel_direct_hint)
+                        } else {
+                            emptyPanel(R.string.no_proxy_groups, R.string.panel_refresh_hint)
+                        }
                     }
                 }
-
-                if (!viewModel.isVpnRunning) {
-                    item {
-                        EmptyStateCard(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            title = stringResource(id = R.string.panel_not_running_title),
-                            message = stringResource(id = R.string.panel_not_running_message),
-                        )
-                    }
-                } else if (groups.isEmpty() && !viewModel.isRefreshing) {
-                    item {
-                        EmptyStateCard(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            title = stringResource(id = R.string.no_proxy_groups),
-                            message = stringResource(id = R.string.panel_refresh_hint),
-                        )
-                    }
-                } else {
-                    items(items = groups, key = { it.name }) { proxy ->
-                        ProxyGroupCard(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            proxy = proxy,
-                            delays = viewModel.delays,
-                            proxyTypes = proxyTypes,
-                            isDelayTesting = viewModel.isDelayTesting,
-                            onTestDelay = { viewModel.testGroupDelay(proxy.proxies) },
-                            onSelect = { selected -> viewModel.selectProxy(proxy.name, selected) },
-                        )
-                    }
-                }
-
-                item { Spacer(modifier = Modifier.height(100.dp)) }
             }
 
             if (viewModel.isRefreshing) {
@@ -248,18 +228,178 @@ private fun PanelHeroCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.emptyPanel(title: Int, message: Int) {
+    item {
+        EmptyStateCard(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            title = stringResource(title),
+            message = stringResource(message),
+        )
+    }
+}
+
+@Composable
+internal fun ProxyGroupList(
+    groups: List<ProxyGroupSnapshot>,
+    delays: Map<String, String>,
+    delayBaseline: Map<String, String>?,
+    onTestDelay: (List<String>) -> Unit,
+    onSelect: (String, String) -> Unit,
+    header: LazyListScope.(Boolean) -> Unit = {},
+) {
+    var input by remember { mutableStateOf("") }
+    var order by remember { mutableStateOf(ProxySortOrder.DEFAULT) }
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    val query = if (groups.isEmpty()) "" else input.trim()
+    val searching = query.isNotEmpty()
+    var collapsedMatches by remember(query) { mutableStateOf(emptySet<String>()) }
+    val state = rememberLazyListState()
+    // Keep the order stable while individual responses arrive. Chips still show live results.
+    val matches = remember(groups, query, order, delayBaseline) {
+        val delayOrder = delayBaseline ?: delays
+        groups.mapNotNull { group ->
+            val nodes = group.panelNodes(query, order, delayOrder)
+            if (nodes.isEmpty()) null else group to nodes
+        }
+    }
+    LaunchedEffect(query, order) { state.scrollToItem(0) }
+    Column(Modifier.fillMaxSize()) {
+        if (groups.isNotEmpty()) {
+            PanelSearch(input, { input = it }, order, { order = it })
+        }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            header(searching)
+            if (searching && matches.isEmpty()) {
+                emptyPanel(R.string.panel_search_empty, R.string.panel_search_hint)
+            }
+            matches.forEach { (group, nodes) ->
+                val name = group.name
+                val open = if (searching) name !in collapsedMatches else name in expanded
+                val selectable = group.canSelectNode
+                item(key = "group:$name", contentType = "group") {
+                    ProxyGroupCard(
+                        proxy = group,
+                        count = nodes.size,
+                        expanded = open,
+                        searching = searching,
+                        onToggle = {
+                            if (searching) {
+                                collapsedMatches = if (open) collapsedMatches + name else collapsedMatches - name
+                            } else {
+                                expanded = if (open) expanded - name else expanded + name
+                            }
+                        },
+                        isDelayTesting = delayBaseline != null,
+                        onTestDelay = if (nodes.any { group.proxyDetails[it]?.isGroup == false }) {
+                            { onTestDelay(group.delayTargets(nodes)) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                if (open) {
+                    items(
+                        count = (nodes.size + PROXY_COLUMNS - 1) / PROXY_COLUMNS,
+                        key = { "row:$it:$name" },
+                        contentType = { "nodes" },
+                    ) { row ->
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            repeat(PROXY_COLUMNS) { column ->
+                                val node = nodes.getOrNull(row * PROXY_COLUMNS + column)
+                                if (node == null) {
+                                    Spacer(Modifier.weight(1f))
+                                } else {
+                                    ProxyOptionChip(
+                                        option = node,
+                                        isSelected = node == group.selected,
+                                        delay = delays[node],
+                                        type = group.proxyDetails[node]?.type,
+                                        onSelect = if (selectable) ({ onSelect(name, node) }) else null,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item { Spacer(modifier = Modifier.height(100.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun PanelSearch(
+    input: String,
+    onInput: (String) -> Unit,
+    order: ProxySortOrder,
+    onOrder: (ProxySortOrder) -> Unit,
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInput,
+            placeholder = { Text(stringResource(R.string.panel_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Default.Search, null) },
+            trailingIcon = {
+                if (input.isNotEmpty()) {
+                    IconButton(onClick = { onInput("") }) {
+                        Icon(Icons.Default.Clear, stringResource(R.string.panel_search_clear))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.weight(1f),
+        )
+        Box {
+            IconButton(onClick = { showMenu = true }) {
+                Icon(Icons.AutoMirrored.Filled.Sort, stringResource(R.string.panel_sort_order))
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                ProxySortOrder.entries.forEach { option ->
+                    val label = when (option) {
+                        ProxySortOrder.DEFAULT -> R.string.proxy_sort_default
+                        ProxySortOrder.NAME -> R.string.proxy_sort_name
+                        ProxySortOrder.DELAY -> R.string.proxy_sort_delay
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        trailingIcon = { if (option == order) Icon(Icons.Default.Check, stringResource(R.string.selected)) },
+                        onClick = {
+                            onOrder(option)
+                            showMenu = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ProxyGroupCard(
     proxy: ProxyGroupSnapshot,
-    delays: Map<String, String>,
-    proxyTypes: Map<String, String>,
+    count: Int,
+    expanded: Boolean,
+    searching: Boolean,
+    onToggle: () -> Unit,
     isDelayTesting: Boolean,
-    onTestDelay: () -> Unit,
-    onSelect: (String) -> Unit,
+    onTestDelay: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = spring(
@@ -284,7 +424,7 @@ private fun ProxyGroupCard(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { expanded = !expanded }
+                        .clickable(onClick = onToggle)
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -296,7 +436,12 @@ private fun ProxyGroupCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
+                        val policy = if (proxy.canSelectNode) R.string.panel_group_selectable else R.string.panel_group_readonly
+                        Text(
+                            text = stringResource(policy) + " · " + stringResource(R.string.panel_node_count, count),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Text(
                             text = proxy.selected ?: stringResource(id = R.string.none),
                             style = MaterialTheme.typography.bodySmall,
@@ -318,53 +463,16 @@ private fun ProxyGroupCard(
                 }
 
                 IconButton(
-                    onClick = onTestDelay,
-                    enabled = !isDelayTesting && proxy.proxies.isNotEmpty(),
+                    onClick = { onTestDelay?.invoke() },
+                    enabled = !isDelayTesting && onTestDelay != null,
                     modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.Bolt,
-                        contentDescription = stringResource(id = R.string.test_latency),
+                        contentDescription = stringResource(if (searching) R.string.panel_matching_test else R.string.test_latency),
                         tint = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.size(20.dp),
                     )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = expanded && proxy.proxies.isNotEmpty(),
-                enter = expandVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                ) + fadeIn(animationSpec = tween(durationMillis = 300)),
-                exit = shrinkVertically(
-                    animationSpec = tween(durationMillis = 250),
-                ) + fadeOut(animationSpec = tween(durationMillis = 200)),
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    proxy.proxies.chunked(PROXY_COLUMNS).forEach { rowItems ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            rowItems.forEach { option ->
-                                ProxyOptionChip(
-                                    option = option,
-                                    isSelected = option == proxy.selected,
-                                    delay = delays[option],
-                                    type = proxyTypes[option],
-                                    onSelect = { onSelect(option) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -377,17 +485,15 @@ private fun ProxyOptionChip(
     isSelected: Boolean,
     delay: String?,
     type: String?,
-    onSelect: () -> Unit,
+    onSelect: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .clickable { onSelect() }
-            .padding(8.dp),
+        modifier = if (onSelect == null) modifier else modifier.clickable(onClick = onSelect),
         color = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+            MaterialTheme.colorScheme.primaryContainer
         } else {
-            Color.Transparent
+            MaterialTheme.colorScheme.surfaceContainerLow
         },
         shape = MaterialTheme.shapes.small,
     ) {
@@ -432,8 +538,9 @@ private fun ProxyOptionChip(
                 type?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         text = it.uppercase(),
+                        modifier = Modifier.weight(1f),
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
                         color = MaterialTheme.colorScheme.outline,
                         maxLines = 1,
                     )
@@ -442,7 +549,6 @@ private fun ProxyOptionChip(
                     Text(
                         text = delayDisplayText(it),
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,
                         color = delayColor(it),
                     )
@@ -530,8 +636,8 @@ private fun delayColor(delay: String) = when {
     delay.contains("ms") -> {
         val ms = delay.removeSuffix("ms").trim().toIntOrNull() ?: 0
         when {
-            ms < 300 -> MaterialTheme.colorScheme.primary
-            ms < 600 -> MaterialTheme.colorScheme.tertiary
+            ms < DELAY_EXCELLENT_MS -> MaterialTheme.colorScheme.primary
+            ms < DELAY_GOOD_MS -> MaterialTheme.colorScheme.tertiary
             else -> MaterialTheme.colorScheme.error
         }
     }

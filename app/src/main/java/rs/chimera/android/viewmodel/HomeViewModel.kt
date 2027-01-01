@@ -10,16 +10,21 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import rs.chimera.android.backend.BackendProvider
 import rs.chimera.android.backend.ChimeraBackend
 import rs.chimera.android.backend.ProxySelectionException
@@ -32,6 +37,7 @@ import rs.chimera.android.backend.model.MemoryInfo
 import rs.chimera.android.backend.model.ProxyMode
 import rs.chimera.android.ui.navigation.VpnUiActionGate
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class HomeViewModel(
     private val backend: ChimeraBackend = BackendProvider.provide(),
@@ -39,7 +45,7 @@ class HomeViewModel(
     private var vpnActionLease: VpnUiActionGate.Lease? = null
     private var waitingForVpnPermission = false
     private val proxyRefreshMutex = Mutex()
-    private val proxyDelaySemaphore = Semaphore(PROXY_DELAY_MAX_CONCURRENCY)
+    private var delayJob: Job? = null
 
     val vpnSystemStatus = backend.vpnSystemStatus
     val activeProfile = backend.activeProfile
@@ -65,7 +71,7 @@ class HomeViewModel(
     var isModeUpdating by mutableStateOf(false)
         private set
 
-    var isDelayTesting by mutableStateOf(false)
+    var delayBaseline by mutableStateOf<Map<String, String>?>(null)
         private set
 
     var errorMessage by mutableStateOf<String?>(null)
@@ -95,11 +101,17 @@ class HomeViewModel(
                 serviceState = state
                 if (!isVpnRunning) {
                     proxies = emptyArray()
-                    delays.clear()
+                    resetDelayTest()
                     currentMode = ProxyMode.RULE
                     isModeUpdating = false
                 }
             }
+        }
+        viewModelScope.launch {
+            activeProfile.map { it?.id to it?.lastUpdated }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { resetDelayTest() }
         }
         viewModelScope.launch {
             combine(backend.runtimeStatus, backend.runtimeError) { status, runtimeError ->
@@ -162,21 +174,25 @@ class HomeViewModel(
     }
 
     fun testGroupDelay(proxyNames: List<String>) {
-        if (isDelayTesting || proxyNames.isEmpty()) return
-        isDelayTesting = true
-        viewModelScope.launch {
+        if (!isVpnRunning || delayBaseline != null || proxyNames.isEmpty()) return
+        delayBaseline = delays.toMap()
+        delayJob = viewModelScope.launch {
             try {
                 errorMessage = null
-                val failures = proxyNames.map { name ->
-                    async { proxyDelaySemaphore.withPermit { testProxyDelay(name) } }
-                }.awaitAll().filterNotNull()
-                failures.firstOrNull()?.let { error ->
+                testNodeDelays(proxyNames, ::testProxyDelay)?.let { error ->
                     errorMessage = formatError("Failed to test proxy delay", error)
                 }
             } finally {
-                isDelayTesting = false
+                if (isActive) delayBaseline = null
             }
         }
+    }
+
+    private fun resetDelayTest() {
+        delayJob?.cancel()
+        delayJob = null
+        delayBaseline = null
+        delays.clear()
     }
 
     fun selectProxy(
@@ -326,20 +342,25 @@ class HomeViewModel(
     private suspend fun testProxyDelay(name: String): Exception? {
         delays[name] = "testing..."
         return try {
-            delays[name] = backend.testProxyDelay(name)
+            val result = backend.testProxyDelay(name)
+            currentCoroutineContext().ensureActive()
+            delays[name] = result
             null
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
             delays[name] = "timeout"
             error
         }
     }
 
     private fun applyProxyGroups(groups: List<ProxyGroupSnapshot>) {
+        if (!isVpnRunning) return
         currentMode = groups.firstOrNull()?.mode ?: ProxyMode.RULE
         proxies = groups.toTypedArray()
         groups.forEachProxyDetail { name, proxy ->
+            if (delays[name] == "testing...") return@forEachProxyDetail
             if (!proxy.alive) {
                 delays[name] = "timeout"
             } else {
@@ -357,8 +378,25 @@ class HomeViewModel(
         val details = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
         return "$prefix: $details"
     }
+}
 
-    private companion object {
-        const val PROXY_DELAY_MAX_CONCURRENCY = 8
-    }
+private const val PROXY_DELAY_MAX_CONCURRENCY = 8
+
+// Bound both the number of coroutines and in-flight requests, even for large subscriptions.
+internal suspend fun testNodeDelays(
+    names: List<String>,
+    test: suspend (String) -> Exception?,
+): Exception? = coroutineScope {
+    val next = AtomicInteger()
+    List(minOf(PROXY_DELAY_MAX_CONCURRENCY, names.size)) {
+        async {
+            var failure: Exception? = null
+            while (isActive) {
+                val name = names.getOrNull(next.getAndIncrement()) ?: break
+                val result = test(name)
+                if (failure == null) failure = result
+            }
+            failure
+        }
+    }.awaitAll().firstOrNull { it != null }
 }
