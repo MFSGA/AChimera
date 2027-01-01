@@ -39,6 +39,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class TunService : VpnService(), VpnRuntimeControl {
     private var vpnInterface: ParcelFileDescriptor? = null
+
+    @Volatile
+    private var systemProxyApplied = false
+
     private var tunFd: Int? = null
     private var trafficNotificationJob: Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -292,6 +296,7 @@ class TunService : VpnService(), VpnRuntimeControl {
                 null
             }
             vpnInterface = interfaceFd
+            systemProxyApplied = interfaceFd != null && systemProxyEndpoint != null
             startUnderlyingNetworkTracking(applyNetworksToVpn = interfaceFd != null)
             currentCoroutineContext().ensureActive()
             val resolvedTunFd = interfaceFd?.let(::duplicateTunFdForRust)
@@ -331,11 +336,11 @@ class TunService : VpnService(), VpnRuntimeControl {
         currentCoroutineContext().ensureActive()
         appendRuntimeLog("service rust core started on mixed-port=${finalProfile.mixedPort}")
         NotificationHelper.notifyRunning(this)
-        BackendRuntimeState.updateServiceState(ServiceState.RUNNING)
         publishVpnSystemStatus(
             serviceActive = true,
             routesSystemTraffic = settings.routeSystemTraffic,
         )
+        BackendRuntimeState.updateServiceState(ServiceState.RUNNING)
         trafficNotificationJob = TrafficNotificationUpdater(this, backend).start(serviceScope)
     }
 
@@ -450,6 +455,7 @@ class TunService : VpnService(), VpnRuntimeControl {
             apiLevel = Build.VERSION.SDK_INT,
             serviceActive = serviceActive,
             routesSystemTraffic = routesSystemTraffic,
+            systemProxyApplied = systemProxyApplied,
             alwaysOn = systemModes.alwaysOn,
             lockdown = systemModes.lockdown,
             observedAt = System.currentTimeMillis(),
@@ -571,6 +577,7 @@ class TunService : VpnService(), VpnRuntimeControl {
                 appendRuntimeLog("failed to close vpn interface", error)
             }
         vpnInterface = null
+        systemProxyApplied = false
         tunFd = null
         Global.proxyPort = null
         return coreStopFailure

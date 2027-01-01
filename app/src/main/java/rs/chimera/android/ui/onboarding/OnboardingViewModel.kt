@@ -44,7 +44,8 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
     var downloadProgress by mutableStateOf<ProfileDownloadProgress?>(null)
         private set
 
-    var importedProfileName by mutableStateOf<String?>(null)
+    // Keep credentials in memory across rotation, never in saved instance state.
+    var urlInput by mutableStateOf("")
         private set
 
     var connectionFailure by mutableStateOf(false)
@@ -61,18 +62,18 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
         step = if (firstRun) FirstRunOnboardingStore.step(appContext) else OnboardingStep.WELCOME
         if (firstRun) FirstRunOnboardingStore.saveStep(appContext, step)
         if (firstRun && step == OnboardingStep.CONNECT) {
+            isCheckingProfiles = true
             viewModelScope.launch {
                 try {
                     val profiles = backend.listProfiles()
                     if (profiles.isEmpty()) moveTo(OnboardingStep.PROFILE)
-                    else {
-                        importedProfileName = profiles.firstOrNull { it.isActive }?.name
-                            ?: profiles.firstOrNull()?.name
-                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (_: Exception) {
                     profileLookupFailed = true
+                    moveTo(OnboardingStep.UI_SELECTION)
+                } finally {
+                    isCheckingProfiles = false
                 }
             }
         }
@@ -95,8 +96,6 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
         viewModelScope.launch {
             try {
                 val profiles = backend.listProfiles()
-                importedProfileName = profiles.firstOrNull { it.isActive }?.name
-                    ?: profiles.firstOrNull()?.name
                 moveTo(OnboardingPolicy.stepAfterUiSelection(profiles.isNotEmpty()))
             } catch (error: CancellationException) {
                 throw error
@@ -132,8 +131,10 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
         }
     }
 
-    fun showImportFailure(type: ProfileImportFailureType) {
-        importFailure = ProfileImportFailure(type)
+    fun editUrl(value: String) {
+        if (isWorking) return
+        urlInput = value
+        clearImportFailure()
     }
 
     fun retryImport() {
@@ -141,6 +142,7 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
     }
 
     fun clearImportFailure() {
+        retryAction = null
         importFailure = null
     }
 
@@ -154,16 +156,12 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
     }
 
     fun returnToConnectAfterDisconnect() {
-        connectionFailure = true
+        connectionFailure = false
         moveTo(OnboardingStep.CONNECT)
     }
 
     fun clearConnectionFailure() {
         connectionFailure = false
-    }
-
-    fun skipGuide() {
-        FirstRunOnboardingStore.markCompleted(appContext)
     }
 
     fun finishGuide() {
@@ -187,8 +185,7 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
         downloadProgress = null
         viewModelScope.launch {
             try {
-                importedProfileName = importer()
-                retryAction = null
+                importer()
                 if (step == OnboardingStep.PROFILE) moveTo(OnboardingStep.CONNECT)
             } catch (error: CancellationException) {
                 throw error
@@ -201,6 +198,10 @@ internal class OnboardingViewModel(application: Application) : AndroidViewModel(
     }
 
     private fun moveTo(next: OnboardingStep) {
+        if (next != OnboardingStep.PROFILE) {
+            urlInput = ""
+            clearImportFailure()
+        }
         step = next
         FirstRunOnboardingStore.saveStep(appContext, next)
     }

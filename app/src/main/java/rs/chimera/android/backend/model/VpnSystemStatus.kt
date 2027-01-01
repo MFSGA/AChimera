@@ -7,4 +7,6 @@ data class VpnSystemStatus(
     val alwaysOn: Boolean = false,
     val lockdown: Boolean = false,
     val observedAt: Long = 0L,
+    /** The established VPN was built with an HTTP proxy. Apps can still ignore it. */
+    val systemProxyApplied: Boolean = false,
 )

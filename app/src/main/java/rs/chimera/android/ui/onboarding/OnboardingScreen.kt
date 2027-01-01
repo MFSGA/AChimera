@@ -1,6 +1,7 @@
 package rs.chimera.android.ui.onboarding
 
 import android.app.Activity
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -57,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,6 +73,7 @@ import io.github.g00fy2.quickie.ScanQRCode
 import rs.chimera.android.R
 import rs.chimera.android.backend.BackendProvider
 import rs.chimera.android.backend.model.ServiceState
+import rs.chimera.android.ui.navigation.VpnUiActionGate
 import rs.chimera.android.ui.preferences.UiVariant
 import rs.chimera.android.viewmodel.HomeViewModel
 
@@ -80,9 +84,17 @@ internal fun OnboardingScreen(
 ) {
     val context = LocalContext.current
     val homeViewModel: HomeViewModel = viewModel()
-    val serviceState by BackendProvider.provide().serviceState.collectAsState()
-    var urlInput by remember { mutableStateOf("") }
-    var showUrlInput by remember { mutableStateOf(false) }
+    val backend = BackendProvider.provide()
+    val serviceState by backend.serviceState.collectAsState()
+    val activeProfile by backend.activeProfile.collectAsState()
+    val vpnStatus by backend.vpnSystemStatus.collectAsState()
+    val settings by backend.settings.collectAsState()
+    val vpnActionPending by VpnUiActionGate.vpnActionInProgress.collectAsState()
+    val supportsHttpProxy = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    val busy = viewModel.isCheckingProfiles ||
+        viewModel.isWorking ||
+        (viewModel.step == OnboardingStep.CONNECT && (homeViewModel.isVpnTransitioning || vpnActionPending))
+    val focusManager = LocalFocusManager.current
     var scanNotice by remember { mutableStateOf<String?>(null) }
     var showQuickTips by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
@@ -108,8 +120,7 @@ internal fun OnboardingScreen(
                 if (scanned == null) {
                     scanNotice = scanEmpty
                 } else {
-                    urlInput = scanned
-                    showUrlInput = true
+                    viewModel.editUrl(scanned)
                 }
             }
             QRResult.QRUserCanceled -> Unit
@@ -129,28 +140,28 @@ internal fun OnboardingScreen(
         }
     }
 
-    LaunchedEffect(viewModel.step, serviceState) {
+    LaunchedEffect(viewModel.step, serviceState, viewModel.isCheckingProfiles) {
+        if (viewModel.isCheckingProfiles) return@LaunchedEffect
         if (viewModel.step == OnboardingStep.CONNECT && serviceState == ServiceState.RUNNING) {
             viewModel.markConnected()
         } else if (OnboardingPolicy.shouldReturnToConnect(viewModel.step, serviceState)) {
             viewModel.returnToConnectAfterDisconnect()
         }
     }
-    LaunchedEffect(homeViewModel.errorMessage) {
+    LaunchedEffect(viewModel.step, homeViewModel.errorMessage) {
         if (viewModel.step == OnboardingStep.CONNECT && homeViewModel.errorMessage != null) {
             viewModel.reportConnectionFailure()
         }
     }
     LaunchedEffect(viewModel.step) {
+        scrollState.scrollTo(0)
         if (viewModel.step != OnboardingStep.PROFILE) {
-            urlInput = ""
-            showUrlInput = false
             scanNotice = null
         }
     }
 
     BackHandler {
-        if (!viewModel.isWorking) {
+        if (!busy) {
             when (viewModel.step) {
                 OnboardingStep.WELCOME -> (context as? Activity)?.finish()
                 OnboardingStep.COMPLETE -> onFinish()
@@ -175,6 +186,7 @@ internal fun OnboardingScreen(
     }
 
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (viewModel.step == OnboardingStep.UI_SELECTION) {
@@ -213,7 +225,10 @@ internal fun OnboardingScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = viewModel::goBack, enabled = !viewModel.isWorking) {
+                    IconButton(
+                        onClick = if (viewModel.step == OnboardingStep.COMPLETE) onFinish else viewModel::goBack,
+                        enabled = !busy,
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -225,30 +240,23 @@ internal fun OnboardingScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        if (viewModel.step != OnboardingStep.COMPLETE) {
-                            Text(
-                                text = stringResource(R.string.onboarding_progress, stepNumber, 3),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_progress, stepNumber, 4),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                if (viewModel.step != OnboardingStep.COMPLETE) {
-                    LinearProgressIndicator(
-                        progress = { stepNumber / 3f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                LinearProgressIndicator(
+                    progress = { stepNumber / 4f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             when (viewModel.step) {
                 OnboardingStep.WELCOME -> WelcomePage(
                     onStart = viewModel::goToUiSelection,
-                    onSkip = {
-                        viewModel.skipGuide()
-                        onFinish()
-                    },
+                    onSkip = onFinish,
                 )
                 OnboardingStep.UI_SELECTION -> UiSelectionPage(
                     selectedUi = viewModel.selectedUi,
@@ -258,34 +266,45 @@ internal fun OnboardingScreen(
                 )
                 OnboardingStep.PROFILE -> ProfilePage(
                     viewModel = viewModel,
-                    urlInput = urlInput,
-                    onUrlChange = { urlInput = it },
-                    showUrlInput = showUrlInput,
+                    onUrlChange = {
+                        scanNotice = null
+                        viewModel.editUrl(it)
+                    },
                     scanNotice = scanNotice,
                     onFile = { fileLauncher.launch(arrayOf("*/*")) },
-                    onUrl = {
-                        showUrlInput = true
-                        scanNotice = null
-                    },
                     onQr = {
                         scanNotice = null
                         qrLauncher.launch(null)
                     },
-                    onImportUrl = { viewModel.importRemoteProfile(urlInput) },
+                    onImportUrl = {
+                        focusManager.clearFocus()
+                        viewModel.importRemoteProfile(viewModel.urlInput)
+                    },
                 )
                 OnboardingStep.CONNECT -> ConnectPage(
-                    profileName = viewModel.importedProfileName,
+                    profileName = activeProfile?.name,
+                    supportsHttpProxy = supportsHttpProxy,
                     isRunning = serviceState == ServiceState.RUNNING,
-                    isBusy = homeViewModel.isVpnTransitioning || homeViewModel.isVpnActionInProgress,
+                    isBusy = busy,
                     hasFailure = viewModel.connectionFailure,
                     onConnect = {
                         viewModel.clearConnectionFailure()
                         homeViewModel.clearError()
-                        homeViewModel.startVpn(vpnPermissionLauncher::launch)
+                        homeViewModel.startVpn(
+                            settingsPatch = OnboardingPolicy.connectionPatch(settings, supportsHttpProxy),
+                            requestPermission = vpnPermissionLauncher::launch,
+                        )
                     },
+                    onSkip = onFinish,
                 )
                 OnboardingStep.COMPLETE -> CompletePage(
                     isRunning = serviceState == ServiceState.RUNNING,
+                    statusText = when {
+                        !vpnStatus.routesSystemTraffic -> R.string.onboarding_complete_local
+                        vpnStatus.systemProxyApplied -> R.string.onboarding_complete_proxy
+                        supportsHttpProxy && settings.systemProxy -> R.string.onboarding_complete_dynamic
+                        else -> R.string.onboarding_complete_body
+                    },
                     showQuickTips = showQuickTips,
                     onToggleTips = { showQuickTips = !showQuickTips },
                     onFinish = onFinish,
@@ -436,12 +455,9 @@ private fun InterfacePreview(variant: UiVariant) {
 @Composable
 private fun ProfilePage(
     viewModel: OnboardingViewModel,
-    urlInput: String,
     onUrlChange: (String) -> Unit,
-    showUrlInput: Boolean,
     scanNotice: String?,
     onFile: () -> Unit,
-    onUrl: () -> Unit,
     onQr: () -> Unit,
     onImportUrl: () -> Unit,
 ) {
@@ -455,45 +471,32 @@ private fun ProfilePage(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    ImportOption(
-        icon = Icons.Filled.FolderOpen,
-        title = stringResource(R.string.onboarding_import_file),
-        subtitle = stringResource(R.string.onboarding_import_file_description),
+    OutlinedTextField(
+        value = viewModel.urlInput,
+        onValueChange = onUrlChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.onboarding_subscription_url)) },
+        placeholder = { Text(stringResource(R.string.onboarding_subscription_url_hint)) },
+        singleLine = true,
+        isError = viewModel.importFailure?.type == ProfileImportFailureType.INVALID_URL,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         enabled = !viewModel.isWorking,
-        onClick = onFile,
     )
-    ImportOption(
-        icon = Icons.Filled.Link,
-        title = stringResource(R.string.onboarding_import_url),
-        subtitle = stringResource(R.string.onboarding_import_url_description),
-        enabled = !viewModel.isWorking,
-        onClick = onUrl,
-    )
-    ImportOption(
-        icon = Icons.Filled.QrCodeScanner,
-        title = stringResource(R.string.onboarding_import_qr),
-        subtitle = stringResource(R.string.onboarding_import_qr_description),
-        enabled = !viewModel.isWorking,
-        onClick = onQr,
-    )
-    if (showUrlInput) {
-        OutlinedTextField(
-            value = urlInput,
-            onValueChange = onUrlChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.onboarding_subscription_url)) },
-            placeholder = { Text(stringResource(R.string.onboarding_subscription_url_hint)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            enabled = !viewModel.isWorking,
-        )
-        Button(
-            onClick = onImportUrl,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !viewModel.isWorking && urlInput.isNotBlank(),
-        ) {
-            Text(stringResource(R.string.onboarding_import_and_check))
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.onboarding_campus_network), style = MaterialTheme.typography.bodyMedium)
         }
+    }
+    Button(
+        onClick = onImportUrl,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !viewModel.isWorking && viewModel.urlInput.isNotBlank(),
+    ) {
+        Text(stringResource(R.string.onboarding_import_and_check))
     }
     scanNotice?.let { notice ->
         Text(notice, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -537,6 +540,21 @@ private fun ProfilePage(
         text = stringResource(R.string.onboarding_profile_privacy),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    HorizontalDivider()
+    ImportOption(
+        icon = Icons.Filled.FolderOpen,
+        title = stringResource(R.string.onboarding_import_file),
+        subtitle = stringResource(R.string.onboarding_import_file_description),
+        enabled = !viewModel.isWorking,
+        onClick = onFile,
+    )
+    ImportOption(
+        icon = Icons.Filled.QrCodeScanner,
+        title = stringResource(R.string.onboarding_import_qr),
+        subtitle = stringResource(R.string.onboarding_import_qr_description),
+        enabled = !viewModel.isWorking,
+        onClick = onQr,
     )
 }
 
@@ -626,23 +644,28 @@ private fun ImportFailureCard(
 @Composable
 private fun ConnectPage(
     profileName: String?,
+    supportsHttpProxy: Boolean,
     isRunning: Boolean,
     isBusy: Boolean,
     hasFailure: Boolean,
     onConnect: () -> Unit,
+    onSkip: () -> Unit,
 ) {
     Text(
-        text = stringResource(R.string.onboarding_connect_title),
+        text = stringResource(if (supportsHttpProxy) R.string.onboarding_connect_title else R.string.onboarding_connect_vpn),
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
     )
     Text(
-        text = stringResource(R.string.onboarding_connect_body),
+        text = stringResource(if (supportsHttpProxy) R.string.onboarding_connect_body else R.string.onboarding_connect_legacy),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     profileName?.let { name ->
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.onboarding_active_profile), style = MaterialTheme.typography.labelMedium)
                 Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -671,19 +694,23 @@ private fun ConnectPage(
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
             }
-            Text(stringResource(R.string.onboarding_connect_button))
+            Text(stringResource(if (supportsHttpProxy) R.string.onboarding_connect_button else R.string.onboarding_connect_vpn))
         }
         Text(
             text = stringResource(R.string.onboarding_connect_permission_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        TextButton(onClick = onSkip, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.onboarding_connect_later))
+        }
     }
 }
 
 @Composable
 private fun CompletePage(
     isRunning: Boolean,
+    statusText: Int,
     showQuickTips: Boolean,
     onToggleTips: () -> Unit,
     onFinish: () -> Unit,
@@ -698,12 +725,11 @@ private fun CompletePage(
         )
         return
     }
-    Spacer(Modifier.height(18.dp))
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
         Icon(
             imageVector = Icons.Filled.CheckCircle,
             contentDescription = null,
-            modifier = Modifier.padding(18.dp).size(40.dp),
+            modifier = Modifier.padding(12.dp).size(32.dp),
             tint = MaterialTheme.colorScheme.primary,
         )
     }
@@ -713,10 +739,13 @@ private fun CompletePage(
         fontWeight = FontWeight.Bold,
     )
     Text(
-        text = stringResource(R.string.onboarding_complete_body),
+        text = stringResource(statusText),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.onboarding_go_to_app))
+    }
     TextButton(onClick = onToggleTips) {
         Text(stringResource(if (showQuickTips) R.string.onboarding_tips_hide else R.string.onboarding_tips_show))
     }
@@ -730,8 +759,5 @@ private fun CompletePage(
                 Text(stringResource(R.string.onboarding_tip_three), style = MaterialTheme.typography.bodySmall)
             }
         }
-    }
-    Button(onClick = onFinish, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.onboarding_go_to_app))
     }
 }

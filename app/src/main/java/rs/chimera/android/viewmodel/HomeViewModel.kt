@@ -26,6 +26,7 @@ import rs.chimera.android.backend.ProxySelectionException
 import rs.chimera.android.backend.model.ProxyGroupSnapshot
 import rs.chimera.android.backend.model.forEachProxyDetail
 import rs.chimera.android.backend.model.ServiceState
+import rs.chimera.android.backend.model.SettingsPatch
 import rs.chimera.android.backend.model.StartVpnResult
 import rs.chimera.android.backend.model.MemoryInfo
 import rs.chimera.android.backend.model.ProxyMode
@@ -205,7 +206,10 @@ class HomeViewModel(
         errorMessage = message
     }
 
-    fun startVpn(requestPermission: (Intent) -> Unit) {
+    fun startVpn(
+        settingsPatch: SettingsPatch? = null,
+        requestPermission: (Intent) -> Unit,
+    ) {
         if (isVpnActionInProgress || isVpnTransitioning) return
         val lease = VpnUiActionGate.tryBeginVpnAction(UUID.randomUUID().toString()) ?: return
         vpnActionLease = lease
@@ -214,6 +218,8 @@ class HomeViewModel(
             var waitingForPermission = false
             errorMessage = null
             try {
+                // Permission requirements depend on the saved routing mode. Keep the same lease across both operations.
+                if (settingsPatch != null) backend.updateSettings(settingsPatch)
                 when (val result = backend.prepareStartVpn()) {
                     is StartVpnResult.Prepared -> {
                         requestPermission(result.intent)

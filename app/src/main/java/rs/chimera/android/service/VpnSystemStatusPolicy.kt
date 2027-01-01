@@ -28,10 +28,12 @@ internal object VpnSystemStatusPolicy {
         alwaysOn: Boolean,
         lockdown: Boolean,
         observedAt: Long,
+        systemProxyApplied: Boolean = false,
     ): VpnSystemStatus = VpnSystemStatus(
         observed = true,
         serviceActive = serviceActive,
         routesSystemTraffic = routesSystemTraffic,
+        systemProxyApplied = apiLevel >= SYSTEM_STATUS_API_LEVEL && serviceActive && routesSystemTraffic && systemProxyApplied,
         alwaysOn = apiLevel >= SYSTEM_STATUS_API_LEVEL && alwaysOn,
         lockdown = apiLevel >= SYSTEM_STATUS_API_LEVEL && lockdown,
         observedAt = observedAt,

@@ -7,6 +7,18 @@ import org.junit.Test
 
 class VpnSystemStatusPolicyTest {
     @Test
+    fun systemProxyRequiresAnEstablishedRouteAndAnAppliedEndpoint() {
+        fun observed(api: Int = 29, active: Boolean = true, routes: Boolean = true, applied: Boolean = true) =
+            VpnSystemStatusPolicy.observed(api, active, routes, false, false, 100L, applied)
+
+        assertTrue(observed().systemProxyApplied)
+        assertFalse(observed(api = 28).systemProxyApplied)
+        assertFalse(observed(active = false).systemProxyApplied)
+        assertFalse(observed(routes = false).systemProxyApplied)
+        assertFalse(observed(applied = false).systemProxyApplied)
+    }
+
+    @Test
     fun systemAlwaysOnStartWithLockdownRequiresRouting() {
         val modes = VpnSystemModePolicy.resolve(
             lockdownSetting = true,

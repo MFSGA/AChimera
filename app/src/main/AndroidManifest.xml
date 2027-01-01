@@ -31,6 +31,7 @@
         <activity
             android:name="rs.chimera.android.ui.onboarding.OnboardingActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Chimera" />
         <activity-alias
             android:name="rs.chimera.android.MainActivityAlias"

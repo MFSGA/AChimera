@@ -5,9 +5,28 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import rs.chimera.android.backend.model.ServiceState
+import rs.chimera.android.backend.model.SettingsPatch
+import rs.chimera.android.settings.RuntimeSettings
 import rs.chimera.android.ui.preferences.UiVariant
 
 class OnboardingPolicyTest {
+    @Test
+    fun onboardingOnlyChangesDisabledRoutingAndSupportedProxySettings() {
+        val settings = RuntimeSettings(routeSystemTraffic = false, systemProxy = false, allowLan = true)
+        assertEquals(
+            SettingsPatch(routeSystemTraffic = true, systemProxy = true),
+            OnboardingPolicy.connectionPatch(settings, supportsHttpProxy = true),
+        )
+        assertEquals(
+            SettingsPatch(routeSystemTraffic = true),
+            OnboardingPolicy.connectionPatch(settings, supportsHttpProxy = false),
+        )
+        val routed = settings.copy(routeSystemTraffic = true)
+        assertEquals(SettingsPatch(systemProxy = true), OnboardingPolicy.connectionPatch(routed, true))
+        assertEquals(null, OnboardingPolicy.connectionPatch(routed, false))
+        assertEquals(null, OnboardingPolicy.connectionPatch(RuntimeSettings(), true))
+    }
+
     @Test
     fun freshUncompletedInstallStartsGuide() {
         assertTrue(

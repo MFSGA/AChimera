@@ -1,6 +1,8 @@
 package rs.chimera.android.ui.onboarding
 
 import rs.chimera.android.backend.model.ServiceState
+import rs.chimera.android.backend.model.SettingsPatch
+import rs.chimera.android.settings.RuntimeSettings
 import rs.chimera.android.ui.preferences.UiVariant
 
 internal enum class OnboardingStep {
@@ -25,6 +27,16 @@ internal object OnboardingPolicy {
         step == OnboardingStep.COMPLETE && serviceState != ServiceState.RUNNING
 
     fun defaultRecommendedUi(): UiVariant = UiVariant.WATFAQ
+
+    fun connectionPatch(settings: RuntimeSettings, supportsHttpProxy: Boolean): SettingsPatch? {
+        val enableRouting = !settings.routeSystemTraffic
+        val enableProxy = supportsHttpProxy && !settings.systemProxy
+        if (!enableRouting && !enableProxy) return null
+        return SettingsPatch(
+            routeSystemTraffic = true.takeIf { enableRouting },
+            systemProxy = true.takeIf { enableProxy },
+        )
+    }
 }
 
 internal enum class ProfileImportFailureType {
